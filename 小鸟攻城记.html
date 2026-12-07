@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>小鸟攻城记</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;height:100%;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:radial-gradient(circle at 50% 0%,#bfe9ff,#8fd0f7 60%,#5fb6e8)}
+  body{display:flex;align-items:center;justify-content:center}
+  #wrap{width:min(97vw,960px);display:flex;flex-direction:column;gap:8px}
+  #hud{display:flex;align-items:center;gap:10px;background:#fffdf2;border-radius:16px;
+    padding:8px 12px;box-shadow:0 5px 0 rgba(80,60,20,.22);font-weight:800}
+  #lvName{font-size:16px;color:#2f6a2a}
+  #info{display:flex;gap:12px;font-size:18px;margin-left:auto;color:#8a5a00}
+  .btn{border:none;border-radius:12px;padding:8px 14px;font-size:15px;font-weight:800;
+    color:#fff;background:#57b34a;box-shadow:0 4px 0 #3f8a35;cursor:pointer;font-family:inherit}
+  .btn.ghost{background:#ffb703;box-shadow:0 4px 0 #cf8f00}
+  .btn.soft{background:#9db8a5;box-shadow:0 4px 0 #7d9683}
+  .btn:active{transform:translateY(2px)}
+  #stage{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 8px 0 rgba(30,70,110,.35)}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  #tip{font-size:15px;font-weight:700;color:#1d4a63;text-align:center;
+    background:rgba(255,255,255,.62);border-radius:12px;padding:6px 10px}
+  #picker{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .pick{border:none;border-radius:50%;width:52px;height:52px;font-size:22px;font-weight:900;
+    color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.25);line-height:1;padding:0}
+  .pick b{font-size:11px;margin-top:1px}
+  .pick.cur{outline:4px solid #ffb703;transform:translateY(-4px)}
+  .pick.gone{opacity:.32;filter:grayscale(1);cursor:default}
+  #birdHint{font-size:14px;font-weight:700;color:#1d4a63;text-align:center;
+    background:rgba(255,255,255,.62);border-radius:12px;padding:5px 10px}
+  .ov{position:absolute;inset:0;background:rgba(10,30,50,.55);display:flex;
+    align-items:center;justify-content:center;backdrop-filter:blur(3px);z-index:5}
+  .ov.hide{display:none}
+  .card{background:#fffdf2;border-radius:22px;padding:20px 26px;text-align:center;
+    box-shadow:0 10px 0 rgba(0,0,0,.2);max-width:90%;max-height:94%;overflow:auto}
+  .card h2{margin:0 0 6px;font-size:28px;color:#2f6a2a}
+  .card p{margin:0 0 14px;font-size:16px;color:#5a6b55;line-height:1.5}
+  .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  #levelList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+  .lv{border:none;border-radius:14px;background:#eef7e2;box-shadow:0 4px 0 #b7cf9c;
+    padding:10px 8px;cursor:pointer;font-family:inherit;text-align:left;
+    display:flex;gap:8px;align-items:center;color:#2f5a24}
+  .lv:active{transform:translateY(2px)}
+  .lv .big{font-size:26px}
+  .lv b{display:block;font-size:15px}
+  .lv small{display:block;font-size:12px;color:#6b855c;font-weight:600}
+  .lv.locked{filter:grayscale(.8);opacity:.65;cursor:not-allowed}
+  @media (max-width:640px){
+    #wrap{width:100vw;gap:5px}
+    #menu{position:fixed;inset:0}
+    #overlay{position:fixed;inset:0}
+    #hud{flex-wrap:wrap;gap:6px;padding:6px 8px;border-radius:12px}
+    #lvName{font-size:13px}
+    #info{font-size:15px;margin-left:auto}
+    .btn{font-size:12px;padding:6px 9px}
+    #tip{font-size:12px;padding:4px 8px}
+    #birdHint{font-size:12px;padding:4px 8px}
+    .pick{width:44px;height:44px;font-size:18px}
+    .card{padding:14px}
+    .card h2{font-size:20px}
+    .card p{font-size:13px}
+    .lv b{font-size:12px}
+    .lv small{font-size:10px}
+    .lv .big{font-size:20px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div id="lvName">第 1 关</div>
+    <div id="info"><span id="birdsInfo">🐦×10</span><span id="pigsInfo">🐷×1</span></div>
+    <button class="btn ghost" id="restartBtn">重玩</button>
+    <button class="btn soft" id="menuBtn">选关</button>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay" class="ov hide">
+      <div class="card">
+        <h2 id="ovTitle">过关！</h2>
+        <p id="ovText"></p>
+        <div class="btns" id="ovBtns"></div>
+      </div>
+    </div>
+    <div id="menu" class="ov">
+      <div class="card">
+        <h2>🐦 小鸟攻城记</h2>
+        <p>按住小鸟往后拖，松手就飞出去，把猪猪都打倒！<br>下面可以挑鸟：黄鸟加速、黑鸟爆炸、白鸟下蛋、蓝鸟俯冲。</p>
+        <div id="levelList"></div>
+      </div>
+    </div>
+  </div>
+  <div id="picker"></div>
+  <div id="birdHint">红鸟：直接撞上去，最普通但很好用。</div>
+  <div id="tip">按住小鸟往左下拖，松手发射；飞出去后点一下画面，用出这只鸟的绝招。</div>
+</div>
+<script>
+(function(){
+  var raf = window.requestAnimationFrame;
+
+  loadFromStorage();
+
+  var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var W = 900, H = 600, GROUND = 520;
+cv.width = W; cv.height = H;
+
+var EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+var GRAV = 1650;
+var ANCHOR = {x: 150, y: 420};
+var MAXPULL = 135;
+
+/* ===== 五种小鸟：每种用法不一样 ===== */
+var BIRDS = {
+  red:   {emoji:'🐦', name:'红鸟', body:'#e63946', dark:'#c1121f', css:'#e63946',
+          tipLong:'红鸟：直接撞上去，最普通但很好用。'},
+  yellow:{emoji:'🟡', name:'黄鸟', body:'#ffd43b', dark:'#e0a800', css:'#e0a800',
+          tipLong:'黄鸟：飞出去以后在画面上点一下，它会猛地加速冲过去，能撞穿木头。'},
+  black: {emoji:'⚫', name:'黑鸟', body:'#2b2b2b', dark:'#111111', css:'#2b2b2b',
+          tipLong:'黑鸟：一碰到东西就砰地爆炸，周围一大片都会碎掉，打石头最好用。'},
+  white: {emoji:'⚪', name:'白鸟', body:'#f5f5f5', dark:'#bdbdbd', css:'#9e9e9e',
+          tipLong:'白鸟：飞出去以后点一下，会放下一颗炸弹蛋，蛋会往下滚、碰到东西就炸。'},
+  blue:  {emoji:'🔵', name:'蓝鸟', body:'#4dabf7', dark:'#1c7ed6', css:'#1c7ed6',
+          tipLong:'蓝鸟：飞得又高又远，点一下就会往下俯冲砸到房子顶上。'}
+};
+var PECK = ['red','yellow','black','white','blue'];
+var K_GRAV = {red:1, yellow:1, black:1, white:1, blue:0.82};
+
+var MAT = {
+  glass: {hp: 26,  dmgMul: 1.5, mass: 0.55, fill: 'rgba(150,222,240,.78)', line: '#7fc9dc', grain: false},
+  wood:  {hp: 75,  dmgMul: 1.0, mass: 1.0,  fill: '#c08b4a', line: '#8a5a26', grain: true},
+  stone: {hp: 190, dmgMul: 0.55, mass: 2.4, fill: '#9aa3ab', line: '#6d757d', grain: false}
+};
+
+function box(x, y, w, h, mat){
+  return {x:x, y:y, w:w, h:h, mat:mat, hp:MAT[mat].hp, maxHp:MAT[mat].hp,
+          vx:0, vy:0, ang:0, spin:0, alive:true, falling:0};
+}
+function pig(x, y){
+  return {x:x, y:y, r:20, hp:100, vy:0, dead:false, blink:0};
+}
+
+/* ============ 关卡 ============ */
+var LEVELS = [
+  { name:'小木屋', sky:'day', perBird:1, tip:'拖得越长，小鸟飞得越快。先打两层木头房子！',
+    blocks:[
+      box(660,420,18,100,'wood'), box(800,420,18,100,'wood'),
+      box(640,400,200,20,'wood'),
+      box(690,300,14,100,'glass'), box(760,300,14,100,'glass'),
+      box(675,286,120,14,'wood')
+    ],
+    pigs:[pig(735,500), pig(730,265)] },
+
+  { name:'玻璃塔', sky:'day', perBird:2, tip:'玻璃一碰就碎，木头结实一点，石头最硬。',
+    blocks:[
+      box(600,430,16,90,'glass'), box(700,430,16,90,'glass'),
+      box(584,414,148,16,'wood'),
+      box(620,340,14,74,'wood'), box(700,340,14,74,'wood'),
+      box(604,326,126,14,'wood'),
+      box(645,240,14,86,'stone'), box(690,240,14,86,'stone'),
+      box(630,226,90,14,'wood')
+    ],
+    pigs:[pig(658,500), pig(658,306), pig(675,206)] },
+
+  { name:'石头堡', sky:'day', perBird:2, tip:'石头很硬，用黑鸟炸它、或者让它倒下来。',
+    blocks:[
+      box(600,440,120,80,'stone'), box(770,440,120,80,'stone'),
+      box(580,420,310,20,'stone'),
+      box(620,340,18,80,'wood'), box(800,340,18,80,'wood'),
+      box(605,322,230,18,'wood'),
+      box(660,250,16,72,'glass'), box(760,250,16,72,'glass'),
+      box(646,236,148,14,'wood')
+    ],
+    pigs:[pig(745,500), pig(720,400), pig(720,302), pig(720,216)] },
+
+  { name:'高塔', sky:'dusk', perBird:3, tip:'打最下面的石头，整座塔会塌下来。',
+    blocks:[
+      box(660,450,20,70,'wood'), box(780,450,20,70,'wood'),
+      box(640,432,180,18,'stone'),
+      box(670,360,18,72,'glass'), box(770,360,18,72,'glass'),
+      box(650,342,160,18,'wood'),
+      box(690,272,16,70,'wood'), box(770,272,16,70,'wood'),
+      box(670,254,140,18,'stone'),
+      box(700,180,16,74,'glass'), box(760,180,16,74,'glass'),
+      box(686,164,110,16,'wood')
+    ],
+    pigs:[pig(720,500), pig(730,322), pig(735,234), pig(740,144)] },
+
+  { name:'猪猪城堡', sky:'night', perBird:3, tip:'最后一关！从下往上拆，让石头砸到猪猪。',
+    blocks:[
+      box(540,460,20,60,'stone'), box(880,460,20,60,'stone'),
+      box(520,440,380,20,'stone'),
+      box(560,380,18,60,'wood'), box(700,380,18,60,'wood'), box(840,380,18,60,'wood'),
+      box(545,362,315,18,'wood'),
+      box(600,300,16,62,'glass'), box(780,300,16,62,'glass'),
+      box(585,284,215,16,'stone'),
+      box(640,224,16,60,'wood'), box(720,224,16,60,'wood'),
+      box(625,208,130,16,'wood'),
+      box(660,150,16,58,'glass'), box(720,150,16,58,'glass'),
+      box(646,132,100,18,'stone')
+    ],
+    pigs:[pig(779,500), pig(620,342), pig(760,342), pig(690,264), pig(690,188), pig(696,112)] }
+];
+
+/* ============ 状态 ============ */
+var mode = 'menu', level = 0, bird = null;
+var blocks = [], pigs = [], particles = [], flyTimer = 0, prevBirdState = null;
+var queue = [], eggs = [];
+var drag = null, lastT = performance.now(), shake = 0, progress = 0;
+
+function loadFromStorage(){
+  try { progress = parseInt(localStorage.getItem('birdKidLv') || '0', 10) || 0; } catch (e) { progress = 0; }
+}
+
+var AC = null;
+function beep(freq, dur, vol){
+  try{
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.value = vol || 0.05;
+    o.connect(g); g.connect(AC.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+    o.stop(AC.currentTime + dur);
+  }catch(e){}
+}
+
+function startLevel(i){
+  level = i;
+  var L = LEVELS[i];
+  blocks = L.blocks.map(function(b){ return box(b.x, b.y, b.w, b.h, b.mat); });
+  pigs = L.pigs.map(function(p){ return pig(p.x, p.y); });
+  particles = [];
+  queue = [];
+  var per = L.perBird || 2;                 // 每种鸟各几只
+  for (var q = 0; q < PECK.length; q++) for (var m = 0; m < per; m++) queue.push(PECK[q]);
+  eggs = [];
+  drag = null; flyTimer = 0; shake = 0;
+  loadBird();
+  document.getElementById('lvName').textContent = '第 ' + (i + 1) + ' 关 · ' + L.name;
+  document.getElementById('tip').textContent = L.tip;
+  document.getElementById('overlay').classList.add('hide');
+  document.getElementById('menu').classList.add('hide');
+  mode = 'playing';
+  prevBirdState = bird.state;
+  window.__game = {level:i, get blocks(){return blocks;}, get pigs(){return pigs;},
+                   get queue(){return queue;}, get bird(){return bird;}, get mode(){return mode;}};
+  window.__start = startLevel;
+  window.__sim = function(sec){ var n = Math.round(sec * 60); for (var k = 0; k < n; k++) stepPhysics(1/60); };
+  syncHud();
+}
+
+function loadBird(){
+  var kind = queue[0] || 'red';
+  bird = {x:ANCHOR.x, y:ANCHOR.y, vx:0, vy:0, r:17, state:'ready', rest:0, spin:0, ang:0,
+          kind:kind, abilityUsed:false, grav:K_GRAV[kind]};
+  drag = null;
+  prevBirdState = 'ready';
+  renderPicker();
+}
+
+/* 弹弓下方一排鸟：点哪只，弹弓上就换成那只 */
+function renderPicker(){
+  var bar = document.getElementById('picker');
+  if (!bar) return;
+  bar.innerHTML = '';
+  Object.keys(BIRDS).forEach(function(k){
+    var n = 0;
+    for (var i = 0; i < queue.length; i++) if (queue[i] === k) n++;
+    var b = document.createElement('button');
+    b.className = 'pick' + (queue[0] === k ? ' cur' : '') + (n === 0 ? ' gone' : '');
+    b.style.background = BIRDS[k].css;
+    b.innerHTML = '<span>' + BIRDS[k].emoji + '</span><b>' + n + '</b>';
+    b.title = BIRDS[k].tipLong;
+    if (n > 0) (function(kk){
+      b.addEventListener('click', function(){
+        if (mode !== 'playing' || !bird || bird.state !== 'ready') return;
+        var idx = queue.indexOf(kk);
+        if (idx < 0) return;
+        queue.splice(idx, 1); queue.unshift(kk);
+        loadBird(); syncHud(); beep(760, .08, .05);
+      });
+    })(k);
+    bar.appendChild(b);
+  });
+  var cur = BIRDS[queue[0] || 'red'];
+  var hint = document.getElementById('birdHint');
+  if (hint) hint.textContent = cur.tipLong;
+}
+
+function syncHud(){
+  document.getElementById('birdsInfo').textContent = '🐦×' + queue.length;
+  document.getElementById('pigsInfo').textContent = '🐷×' + pigs.filter(function(p){ return !p.dead; }).length;
+  renderPicker();
+}
+
+function nextBird(){
+  if (mode !== 'playing' || !bird || bird.state !== 'done') return;
+  if (queue.length > 0) loadBird();
+  syncHud();
+}
+
+/* ============ 物理 ============ */
+function rectsOverlap(a, b){
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function damageBlock(b, dmg){
+  b.hp -= dmg;
+  if (b.hp <= 0 && b.alive){
+    b.alive = false;
+    shake = Math.max(shake, 0.35);
+    beep(160, .18, .06);
+    for (var i = 0; i < 8; i++){
+      particles.push({x:b.x + b.w / 2, y:b.y + b.h / 2,
+        vx:(Math.random() - .5) * 320, vy:(Math.random() - .5) * 320 - 80,
+        life:0.6, col:MAT[b.mat].fill});
+    }
+  }
+}
+
+function hurtPig(p, dmg){
+  if (p.dead) return;
+  p.hp -= dmg;
+  p.blink = 0.3;
+  if (p.hp <= 0){
+    p.dead = true;
+    beep(560, .18, .07);
+    syncHud();
+    for (var i = 0; i < 10; i++){
+      particles.push({x:p.x, y:p.y, vx:(Math.random() - .5) * 260,
+        vy:(Math.random() - .5) * 260 - 60, life:0.7, col:'#7fd35f'});
+    }
+  }
+}
+
+function circleRect(cx, cy, r, b){
+  var nx = Math.max(b.x, Math.min(cx, b.x + b.w));
+  var ny = Math.max(b.y, Math.min(cy, b.y + b.h));
+  var dx = cx - nx, dy = cy - ny, d2 = dx * dx + dy * dy;
+  if (d2 > r * r) return null;
+  var d = Math.sqrt(d2) || 0.001;
+  return {nx:dx / d, ny:dy / d, pen:r - d};
+}
+
+/* 爆炸：一大片方块碎，猪受伤 */
+function explode(x, y, R, dmg){
+  shake = Math.max(shake, 0.75);
+  beep(90, .32, .09);
+  for (var i = 0; i < 26; i++){
+    particles.push({x:x, y:y, vx:(Math.random() - .5) * 560, vy:(Math.random() - .5) * 560,
+      life:0.6, col: i % 3 === 0 ? '#ffe066' : (i % 3 === 1 ? '#ff922b' : '#f76707')});
+  }
+  for (var b = 0; b < blocks.length; b++){
+    var bk = blocks[b];
+    if (!bk.alive) continue;
+    var cx = Math.max(bk.x, Math.min(x, bk.x + bk.w));
+    var cy = Math.max(bk.y, Math.min(y, bk.y + bk.h));
+    var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+    if (d < R){
+      damageBlock(bk, dmg * (1 - d / R) * (1.05 - MAT[bk.mat].dmgMul * 0.4));
+      var ang = Math.atan2(cy - y, cx - x) || 1;
+      bk.vx += Math.cos(ang) * 260 / MAT[bk.mat].mass;
+      bk.vy += Math.sin(ang) * 220 / MAT[bk.mat].mass - 120;
+      bk.spin += (Math.random() - .5) * 6;
+    }
+  }
+  for (var p = 0; p < pigs.length; p++){
+    var pg = pigs[p];
+    if (pg.dead) continue;
+    var dd = Math.sqrt((x - pg.x) * (x - pg.x) + (y - pg.y) * (y - pg.y));
+    if (dd < R + 18) hurtPig(pg, 170 * (1 - dd / (R + 18)) + 30);
+  }
+}
+
+/* 白鸟下的炸弹蛋：往下滚，碰到方块/猪/地面就炸 */
+function stepEggs(dt){
+  for (var e = eggs.length - 1; e >= 0; e--){
+    var eg = eggs[e];
+    eg.vy += GRAV * 1.15 * dt;
+    eg.x += eg.vx * dt;
+    eg.y += eg.vy * dt;
+    eg.spin = (eg.spin || 0) + eg.vx * dt * 0.05;
+    var boom = false;
+    if (eg.y + eg.r >= GROUND) boom = true;
+    for (var i = 0; i < blocks.length && !boom; i++){
+      var b = blocks[i];
+      if (!b.alive) continue;
+      if (circleRect(eg.x, eg.y, eg.r, b)) boom = true;
+    }
+    for (var j = 0; j < pigs.length && !boom; j++){
+      var p = pigs[j];
+      if (p.dead) continue;
+      var dx = eg.x - p.x, dy = eg.y - p.y;
+      if (dx * dx + dy * dy < (eg.r + p.r + 4) * (eg.r + p.r + 4)) boom = true;
+    }
+    if (boom){ explode(eg.x, eg.y, 110, 420); eggs.splice(e, 1); }
+    else if (eg.x > W + 60 || eg.x < -60 || eg.y > H + 60) eggs.splice(e, 1);
+  }
+}
+
+function stepPhysics(dt){
+  var i, b, p;
+
+  // 小鸟飞行
+  if (bird && bird.state === 'fly'){
+    bird.vy += GRAV * (bird.grav || 1) * dt;
+    bird.x += bird.vx * dt;
+    bird.y += bird.vy * dt;
+    bird.ang += bird.vx * dt * 0.02;
+    if (bird.abilityUsed && bird.kind === 'blue' && Math.random() < 0.6){
+      particles.push({x:bird.x, y:bird.y, vx:0, vy:40, life:0.3, col:'#a5d8ff'});
+    }
+
+    for (i = 0; i < blocks.length; i++){
+      b = blocks[i];
+      if (!b.alive) continue;
+      var hit = circleRect(bird.x, bird.y, bird.r, b);
+      if (hit){
+        var sp = Math.sqrt(bird.vx * bird.vx + bird.vy * bird.vy);
+        if (bird.kind === 'black' && !bird.abilityUsed){   // 黑鸟撞到就炸
+          bird.abilityUsed = true;
+          explode(bird.x, bird.y, 120, 480);
+          endBird();
+          continue;
+        }
+        damageBlock(b, sp * 0.085 * MAT[b.mat].dmgMul);
+        b.vx += hit.nx * sp * 0.22 / MAT[b.mat].mass;
+        b.vy += hit.ny * sp * 0.22 / MAT[b.mat].mass - 40;
+        b.spin += (hit.nx > 0 ? 1 : -1) * Math.min(6, sp / 220);
+        bird.x += hit.nx * (hit.pen + 1);
+        bird.y += hit.ny * (hit.pen + 1);
+        var dot = bird.vx * hit.nx + bird.vy * hit.ny;
+        bird.vx = (bird.vx - 2 * dot * hit.nx) * 0.32;
+        bird.vy = (bird.vy - 2 * dot * hit.ny) * 0.32;
+        beep(220, .07, .05);
+        shake = Math.max(shake, 0.14);
+      }
+    }
+    for (i = 0; i < pigs.length; i++){
+      p = pigs[i];
+      if (p.dead) continue;
+      var dx = bird.x - p.x, dy = bird.y - p.y;
+      var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (dist < bird.r + p.r){
+        var sp2 = Math.sqrt(bird.vx * bird.vx + bird.vy * bird.vy);
+        hurtPig(p, sp2 * 0.26);
+        var ux = dx / dist, uy = dy / dist;
+        bird.x = p.x + ux * (bird.r + p.r + 1);
+        bird.y = p.y + uy * (bird.r + p.r + 1);
+        bird.vx = (bird.vx - 2 * (bird.vx * ux + bird.vy * uy) * ux) * 0.5;
+        bird.vy = (bird.vy - 2 * (bird.vx * ux + bird.vy * uy) * uy) * 0.5;
+      }
+    }
+
+    if (bird.y + bird.r > GROUND){
+      bird.y = GROUND - bird.r;
+      bird.vy = -bird.vy * 0.32;
+      bird.vx *= 0.82;
+    }
+    if (bird.x < -60 || bird.x > W + 80 || bird.y > H + 120){
+      endBird();
+    } else {
+      bird.flyTime = (bird.flyTime || 0) + dt;
+      var spNow = Math.sqrt(bird.vx * bird.vx + bird.vy * bird.vy);
+      if ((bird.flyTime > 0.9 && spNow < 46) || bird.flyTime > 12){
+        bird.rest += dt;
+        if (bird.rest > 0.55) endBird();
+      }
+    }
+  }
+
+  // 炸弹蛋
+  stepEggs(dt);
+
+  // 方块
+  for (i = 0; i < blocks.length; i++){
+    b = blocks[i];
+    if (!b.alive) continue;
+    b.vy += GRAV * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.ang += b.spin * dt;
+    b.spin *= 0.985;
+    if (b.ang > 0.35) b.ang = 0.35;
+    if (b.ang < -0.35) b.ang = -0.35;
+    if (b.x < 4){ b.x = 4; b.vx = Math.abs(b.vx) * 0.3; }
+    if (b.x + b.w > W - 4){ b.x = W - 4 - b.w; b.vx = -Math.abs(b.vx) * 0.3; }
+  }
+
+  // 方块之间叠起来
+  for (var pass = 0; pass < 3; pass++){
+    for (var a = 0; a < blocks.length; a++){
+      var A = blocks[a];
+      if (!A.alive) continue;
+      for (var c = 0; c < blocks.length; c++){
+        if (a === c) continue;
+        var B = blocks[c];
+        if (!B.alive || !rectsOverlap(A, B)) continue;
+        var penX = Math.min(A.x + A.w, B.x + B.w) - Math.max(A.x, B.x);
+        var penY = Math.min(A.y + A.h, B.y + B.h) - Math.max(A.y, B.y);
+        if (penX <= 0 || penY <= 0) continue;
+        var fromAbove = (A.y + A.h / 2) < (B.y + B.h / 2);
+        if (penY <= penX){
+          var upper = fromAbove ? A : B;
+          var lower = fromAbove ? B : A;
+          if (upper.falling && penY < 26){
+            var slide = Math.min(penX * 0.6, 12);
+            if (upper.x + upper.w / 2 < lower.x + lower.w / 2) upper.x -= slide;
+            else upper.x += slide;
+            if (Math.abs(upper.vx) < 130) upper.vx += (upper.x + upper.w / 2 < lower.x + lower.w / 2 ? -46 : 46);
+            upper.spin += 0.6;
+          } else {
+            upper.y = lower.y - upper.h;
+            if (upper.vy > 140){
+              damageBlock(lower, (upper.vy - 140) * 0.05);
+              damageBlock(upper, (upper.vy - 140) * 0.02);
+            }
+            upper.vy = 0;
+            upper.vx *= 0.9;
+            upper.spin *= 0.55;
+            upper.falling = 0;
+          }
+        } else {
+          var push = Math.min(penX * 0.5, 8);
+          if (A.x + A.w / 2 < B.x + B.w / 2){
+            A.x -= push; B.x += push * 0.25;
+          } else {
+            A.x += push; B.x -= push * 0.25;
+          }
+          A.vx *= 0.6;
+          B.vx = B.vx * 0.8 + A.vx * 0.15;
+        }
+      }
+    }
+  }
+
+  // 地面
+  for (i = 0; i < blocks.length; i++){
+    b = blocks[i];
+    if (!b.alive) continue;
+    if (b.y + b.h > GROUND){
+      var impact = b.vy;
+      b.y = GROUND - b.h;
+      b.vy = 0;
+      b.vx *= 0.8;
+      b.spin *= 0.5;
+      if (impact > 320) damageBlock(b, (impact - 320) * 0.05);
+    }
+  }
+
+  // 支撑检查：重心没被托住就会翻倒
+  for (i = 0; i < blocks.length; i++){
+    b = blocks[i];
+    if (!b.alive) continue;
+    var cxB = b.x + b.w / 2, botB = b.y + b.h;
+    var minS = 1e9, maxS = -1e9, covered = false, anySup = false;
+    if (botB > GROUND - 4){ covered = true; anySup = true; }
+    for (var q2 = 0; q2 < blocks.length; q2++){
+      var c2 = blocks[q2];
+      if (c2 === b || !c2.alive) continue;
+      if (Math.abs(c2.y - botB) > 7) continue;
+      var lf = Math.max(b.x, c2.x), rt = Math.min(b.x + b.w, c2.x + c2.w);
+      if (rt - lf < 2) continue;
+      anySup = true;
+      minS = Math.min(minS, lf);
+      maxS = Math.max(maxS, rt);
+      if (cxB >= lf - 3 && cxB <= rt + 3) covered = true;
+    }
+    if (!anySup){
+      b.falling = 1;
+      continue;
+    }
+    var stableNow = covered || (minS < cxB - 12 && maxS > cxB + 12);
+    if (stableNow){
+      if (Math.abs(b.vy) < 60) b.falling = 0;
+    } else if (!b.falling){
+      b.falling = 1;
+      var dir = (cxB <= (minS + maxS) / 2) ? -1 : 1;
+      b.vx += dir * 80;
+      b.spin += dir * 1.6;
+    }
+  }
+
+  // 方块 vs 猪
+  for (i = 0; i < pigs.length; i++){
+    p = pigs[i];
+    if (p.dead) continue;
+    for (var j = 0; j < blocks.length; j++){
+      var bb = blocks[j];
+      if (!bb.alive) continue;
+      var h2 = circleRect(p.x, p.y, p.r, bb);
+      if (h2){
+        var spd = Math.sqrt(bb.vx * bb.vx + bb.vy * bb.vy);
+        if (spd > 130) hurtPig(p, (spd - 130) * 0.13);
+        p.x += h2.nx * (h2.pen + 0.5);
+        p.y += h2.ny * (h2.pen + 0.5);
+      }
+    }
+    p.blink = Math.max(0, p.blink - dt);
+    p.vy += GRAV * dt;
+    p.y += p.vy * dt;
+    var support = GROUND;
+    for (var k = 0; k < blocks.length; k++){
+      var bk = blocks[k];
+      if (!bk.alive) continue;
+      if (p.x > bk.x - p.r * 0.6 && p.x < bk.x + bk.w + p.r * 0.6 &&
+          p.y + p.r >= bk.y && p.y + p.r <= bk.y + bk.h * 0.9 + 8){
+        support = Math.min(support, bk.y);
+      }
+    }
+    if (p.y + p.r > support){
+      var fall = p.vy;
+      p.y = support - p.r;
+      p.vy = 0;
+      if (fall > 620) hurtPig(p, (fall - 620) * 0.14);
+    }
+  }
+
+  // 粒子
+  for (i = particles.length - 1; i >= 0; i--){
+    var pa = particles[i];
+    pa.vy += GRAV * 0.55 * dt;
+    pa.x += pa.vx * dt;
+    pa.y += pa.vy * dt;
+    pa.life -= dt;
+    if (pa.life <= 0) particles.splice(i, 1);
+  }
+
+  if (shake > 0) shake = Math.max(0, shake - dt);
+
+  // 胜负
+  if (mode === 'playing'){
+    var alivePigs = pigs.filter(function(x){ return !x.dead; }).length;
+    if (alivePigs === 0){ finish(true); return; }
+    if (queue.length <= 0 && (!bird || bird.state === 'done') && eggs.length === 0 && flyTimer > 0.9){ finish(false); }
+  }
+}
+
+function endBird(){
+  bird.state = 'done';
+  flyTimer = 0;
+}
+/* 飞出去后点一下：用出这只鸟的绝招 */
+function birdAbility(){
+  if (!bird || bird.state !== 'fly' || bird.abilityUsed) return;
+  bird.abilityUsed = true;
+  if (bird.kind === 'yellow'){
+    bird.vx *= 1.7; bird.vy = bird.vy * 1.7 - 60;
+    beep(1100, .12, .06);
+    for (var i = 0; i < 10; i++){
+      particles.push({x:bird.x - 10, y:bird.y, vx:(Math.random() - .5) * 120,
+        vy:(Math.random() - .5) * 120, life:0.35, col:'#fff3a8'});
+    }
+  } else if (bird.kind === 'white'){
+    eggs.push({x:bird.x, y:bird.y + bird.r, vx:bird.vx * 0.6, vy:Math.max(60, bird.vy * .5), r:11});
+    beep(320, .1, .06);
+  } else if (bird.kind === 'blue'){
+    bird.vx *= 1.15; bird.vy = Math.max(bird.vy, 420);
+    beep(880, .1, .06);
+  } else if (bird.kind === 'black'){
+    explode(bird.x, bird.y, 120, 480);
+    endBird();
+  }
+}
+
+/* ============ 绘制 ============ */
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawSky(){
+  var sky = LEVELS[level] ? LEVELS[level].sky : 'day';
+  var g;
+  if (sky === 'night'){
+    g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#13233f'); g.addColorStop(1, '#3d5a7a');
+  } else if (sky === 'dusk'){
+    g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#ffb98a'); g.addColorStop(0.55, '#ffd9a8'); g.addColorStop(1, '#ffeccc');
+  } else {
+    g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, '#7fd0f2'); g.addColorStop(1, '#d9f2ff');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = sky === 'night' ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.85)';
+  [[140, 90, 46], [420, 60, 32], [700, 110, 40], [860, 70, 28]].forEach(function(c){
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2);
+    ctx.arc(c[0] + c[2] * 0.9, c[1] + c[2] * 0.18, c[2] * 0.75, 0, Math.PI * 2);
+    ctx.arc(c[0] - c[2] * 0.9, c[1] + c[2] * 0.2, c[2] * 0.65, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  if (sky === 'night'){
+    ctx.fillStyle = '#ffe9a8';
+    for (var s = 0; s < 30; s++){
+      ctx.globalAlpha = 0.5 + ((s * 13) % 10) / 20;
+      ctx.beginPath();
+      ctx.arc((s * 83 + 40) % W, (s * 37 + 20) % 260, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.fillStyle = sky === 'night' ? '#22364f' : (sky === 'dusk' ? '#c98f6a' : '#8fcf8a');
+  ctx.beginPath();
+  ctx.moveTo(-20, GROUND);
+  ctx.quadraticCurveTo(150, 330, 330, GROUND);
+  ctx.quadraticCurveTo(520, 350, 700, GROUND);
+  ctx.quadraticCurveTo(830, 390, 940, GROUND);
+  ctx.lineTo(-20, GROUND);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = sky === 'night' ? '#1f4a2e' : '#6cc65a';
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = sky === 'night' ? '#173a24' : '#58b247';
+  for (var gx = 0; gx < W; gx += 42){
+    var hgt = 10 + ((gx * 7) % 12);
+    ctx.beginPath();
+    ctx.moveTo(gx, GROUND + 2);
+    ctx.lineTo(gx + 6, GROUND - hgt);
+    ctx.lineTo(gx + 12, GROUND + 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawSling(){
+  var baseX = ANCHOR.x, baseY = ANCHOR.y + 40;
+  ctx.strokeStyle = '#8a5a26';
+  ctx.lineWidth = 12;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(baseX - 12, baseY + 60); ctx.lineTo(baseX - 12, baseY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(baseX + 12, baseY + 60); ctx.lineTo(baseX + 12, baseY - 6); ctx.stroke();
+  if (bird && bird.state === 'ready'){
+    ctx.strokeStyle = '#6d4320';
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(baseX - 12, baseY - 4); ctx.lineTo(bird.x, bird.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(baseX + 12, baseY - 8); ctx.lineTo(bird.x, bird.y); ctx.stroke();
+  }
+}
+
+function drawTrajectory(){
+  if (!drag || !bird || bird.state !== 'ready') return;
+  var vx = (ANCHOR.x - bird.x) * 14.5, vy = (ANCHOR.y - bird.y) * 14.5;
+  var t = 0;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  for (var i = 0; i < 26; i++){
+    t += 0.055;
+    var px = bird.x + vx * t, py = bird.y + vy * t + 0.5 * GRAV * (bird.grav || 1) * t * t;
+    if (py > GROUND || px > W) break;
+    ctx.globalAlpha = 0.9 - i * 0.03;
+    ctx.beginPath();
+    ctx.arc(px, py, 3.4 - i * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBlocks(){
+  for (var i = 0; i < blocks.length; i++){
+    var b = blocks[i];
+    if (!b.alive) continue;
+    var m = MAT[b.mat];
+    ctx.save();
+    ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+    ctx.rotate(b.ang);
+    ctx.fillStyle = m.fill;
+    roundRect(-b.w / 2, -b.h / 2, b.w, b.h, Math.min(6, b.w / 3));
+    ctx.fill();
+    ctx.strokeStyle = m.line;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    if (m.grain){
+      ctx.strokeStyle = 'rgba(120,75,30,.35)';
+      ctx.lineWidth = 1.5;
+      var vert = b.h > b.w;
+      for (var k = 1; k < 4; k++){
+        ctx.beginPath();
+        if (vert){ ctx.moveTo(-b.w / 2 + b.w * k / 4, -b.h / 2 + 4); ctx.lineTo(-b.w / 2 + b.w * k / 4, b.h / 2 - 4); }
+        else { ctx.moveTo(-b.w / 2 + 4, -b.h / 2 + b.h * k / 4); ctx.lineTo(b.w / 2 - 4, -b.h / 2 + b.h * k / 4); }
+        ctx.stroke();
+      }
+    }
+    if (b.hp < b.maxHp * 0.99){
+      var hr = Math.max(0, b.hp / b.maxHp);
+      ctx.fillStyle = 'rgba(0,0,0,.18)';
+      roundRect(-b.w / 2, -b.h / 2 - 8, b.w, 5, 2.5); ctx.fill();
+      ctx.fillStyle = hr > 0.5 ? '#4caf50' : (hr > 0.25 ? '#ffb703' : '#e64a19');
+      roundRect(-b.w / 2, -b.h / 2 - 8, b.w * hr, 5, 2.5); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawPigs(){
+  for (var i = 0; i < pigs.length; i++){
+    var p = pigs[i];
+    if (p.dead) continue;
+    var bob = Math.sin(performance.now() / 420 + i) * 2;
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+    if (p.blink > 0) ctx.globalAlpha = 0.75;
+    ctx.font = '40px ' + EMOJI;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐷', 0, 0);
+    ctx.restore();
+  }
+}
+
+function drawBird(){
+  if (!bird || bird.state === 'done') return;
+  var x = bird.x, y = bird.y, r = bird.r;
+  var BD = BIRDS[bird.kind] || BIRDS.red;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.max(-0.5, Math.min(0.5, bird.ang || 0)));
+  ctx.fillStyle = BD.body;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = bird.kind === 'black' ? '#6b6b6b' : '#f7f1e3';
+  ctx.beginPath(); ctx.arc(0, r * 0.35, r * 0.62, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = BD.dark;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, -r * 0.75);
+  ctx.lineTo(-r * 0.1, -r * 1.5);
+  ctx.lineTo(r * 0.15, -r * 0.85);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.28, r * 0.34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1b1b1b';
+  ctx.beginPath(); ctx.arc(r * 0.42, -r * 0.28, r * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#1b1b1b';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(r * 0.05, -r * 0.78); ctx.lineTo(r * 0.62, -r * 0.55); ctx.stroke();
+  ctx.fillStyle = '#f9a03f';
+  ctx.beginPath();
+  ctx.moveTo(r * 0.86, 0);
+  ctx.lineTo(r * 1.45, r * 0.22);
+  ctx.lineTo(r * 0.86, r * 0.4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = BD.dark;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.92, -r * 0.1);
+  ctx.lineTo(-r * 1.5, -r * 0.45);
+  ctx.lineTo(-r * 1.35, r * 0.25);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+/* 屏幕底部这局该做什么的提示字幕 */
+function drawCaption(){
+  var L = LEVELS[level];
+  var txt;
+  if (mode === 'win' || mode === 'lose') return;
+  if (bird && bird.state === 'ready'){
+    var BD = BIRDS[bird.kind] || BIRDS.red;
+    txt = BD.tipLong;
+  } else if (bird && bird.state === 'fly'){
+    if (bird.kind === 'red') txt = '红鸟飞出去啦～';
+    else if (bird.abilityUsed) txt = '绝招用过了，看它怎么砸！';
+    else txt = '点一下画面（或空格键），用出绝招！';
+  } else {
+    txt = L ? L.tip : '';
+  }
+  if (!txt) return;
+  ctx.save();
+  ctx.font = '700 21px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  var w = ctx.measureText(txt).width + 34;
+  var cx = W / 2, cy = H - 34;
+  ctx.fillStyle = 'rgba(255,253,242,.9)';
+  roundRect(cx - w / 2, cy - 20, w, 40, 20);
+  ctx.fill();
+  ctx.fillStyle = '#2f6a2a';
+  ctx.fillText(txt, cx, cy + 1);
+  ctx.restore();
+}
+
+function drawEggs(){
+  for (var i = 0; i < eggs.length; i++){
+    var eg = eggs[i];
+    ctx.save();
+    ctx.translate(eg.x, eg.y);
+    ctx.rotate(eg.spin || 0);
+    ctx.fillStyle = '#3d3d3d';
+    ctx.beginPath(); ctx.ellipse(0, 0, eg.r * 0.86, eg.r * 1.12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd43b';
+    ctx.beginPath(); ctx.arc(-3, -3, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff922b'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(2, -eg.r); ctx.lineTo(6, -eg.r - 7); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shake > 0){
+    ctx.translate((Math.random() - 0.5) * 16 * shake, (Math.random() - 0.5) * 16 * shake);
+  }
+  drawSky();
+  drawTrajectory();
+  drawBlocks();
+  drawPigs();
+  drawSling();
+  drawBird();
+  drawEggs();
+  drawCaption();
+
+  for (var i = 0; i < particles.length; i++){
+    var pa = particles[i];
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pa.life);
+    ctx.fillStyle = pa.col;
+    ctx.beginPath();
+    ctx.arc(pa.x, pa.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ============ 交互 ============ */
+function toWorld(ev){
+  var rect = cv.getBoundingClientRect();
+  var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+  var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+  return {x:(cx - rect.left) * (W / rect.width), y:(cy - rect.top) * (H / rect.height)};
+}
+
+function pointerDown(ev){
+  if (mode !== 'playing' || !bird) return;
+  ev.preventDefault();
+  if (bird.state === 'fly'){ birdAbility(); return; }   // 飞行中点一下出绝招
+  if (bird.state !== 'ready') return;
+  var p = toWorld(ev);
+  var dx = p.x - bird.x, dy = p.y - bird.y;
+  if (dx * dx + dy * dy < 95 * 95){ drag = {active:true}; bindDragListeners(); }
+}
+
+function pointerMove(ev){
+  if (!drag || !drag.active) return;
+  ev.preventDefault();
+  var p = drag.returning ? {x:ANCHOR.x, y:ANCHOR.y} : toWorld(ev);
+  var dx = p.x - ANCHOR.x, dy = p.y - ANCHOR.y;
+  var d = Math.sqrt(dx * dx + dy * dy);
+  if (d > MAXPULL){
+    dx = dx / d * MAXPULL;
+    dy = dy / d * MAXPULL;
+  }
+  bird.x = ANCHOR.x + dx;
+  bird.y = ANCHOR.y + dy;
+}
+
+function pointerUp(ev){
+  if (!drag || !drag.active) return;
+  winUpListeners();
+  drag = null;
+  if (!bird || bird.state !== 'ready') return;
+  var dx = ANCHOR.x - bird.x, dy = ANCHOR.y - bird.y;
+  var d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 18){ bird.x = ANCHOR.x; bird.y = ANCHOR.y; return; }
+  var speedK = 14.5;
+  bird.vx = dx * speedK;
+  bird.vy = dy * speedK;
+  bird.state = 'fly';
+  queue.shift();
+  flyTimer = 0;
+  beep(700, .1, .05);
+  syncHud();
+}
+
+cv.addEventListener('mousedown', pointerDown);
+cv.addEventListener('touchstart', pointerDown, {passive:false});
+
+/* 只在拖着的时候才挂全局的移动/松手，松手后立刻摘掉，免得被下一次点击误触发 */
+var dragMoveBound = false;
+function bindDragListeners(){
+  if (dragMoveBound) return;
+  dragMoveBound = true;
+  window.addEventListener('mousemove', pointerMove);
+  window.addEventListener('mouseup', pointerUp);
+  window.addEventListener('touchmove', pointerMove, {passive:false});
+  window.addEventListener('touchend', pointerUp);
+  window.addEventListener('touchcancel', pointerUp);
+}
+function winUpListeners(){
+  if (!dragMoveBound) return;
+  dragMoveBound = false;
+  window.removeEventListener('mousemove', pointerMove);
+  window.removeEventListener('mouseup', pointerUp);
+  window.removeEventListener('touchmove', pointerMove);
+  window.removeEventListener('touchend', pointerUp);
+  window.removeEventListener('touchcancel', pointerUp);
+}
+
+window.addEventListener('keydown', function(e){
+  if (e.key === ' ' && mode === 'playing'){ birdAbility(); e.preventDefault(); }
+});
+
+/* ============ 结算 ============ */
+function addBtn(box, text, cls, fn){
+  var b = document.createElement('button');
+  b.className = cls; b.textContent = text;
+  b.addEventListener('click', fn);
+  box.appendChild(b);
+}
+
+function finish(win){
+  mode = win ? 'win' : 'lose';
+  var left = pigs.filter(function(p){ return !p.dead; }).length;
+  document.getElementById('ovTitle').textContent = win ? '🎉 打倒了所有猪猪！' : '🐷 小鸟用完了';
+  document.getElementById('ovText').textContent = win
+    ? '第 ' + (level + 1) + ' 关「' + LEVELS[level].name + '」还剩下 ' + queue.length + ' 只小鸟。'
+    : '还剩 ' + left + ' 只猪猪。试试挑一种更合适的鸟：黑鸟炸石头、黄鸟撞木头、白鸟下蛋、蓝鸟从上面砸。';
+  var box = document.getElementById('ovBtns');
+  box.innerHTML = '';
+  var cur = level;
+  if (win && cur + 1 < LEVELS.length) addBtn(box, '下一关 →', 'btn', function(){ startLevel(cur + 1); });
+  addBtn(box, '再玩一次', 'btn ghost', function(){ startLevel(cur); });
+  addBtn(box, '选关', 'btn soft', function(){ showMenu(); });
+  if (win && cur + 1 > progress){
+    progress = cur + 1;
+    try { localStorage.setItem('birdKidLv', String(progress)); } catch (e) {}
+  }
+  if (win && cur + 1 >= LEVELS.length){
+    document.getElementById('ovTitle').textContent = '🏆 五关全部通关！';
+  }
+  document.getElementById('overlay').classList.remove('hide');
+  beep(win ? 880 : 170, win ? .5 : .55, .07);
+}
+
+function showMenu(){
+  mode = 'menu';
+  document.getElementById('overlay').classList.add('hide');
+  var list = document.getElementById('levelList');
+  list.innerHTML = '';
+  LEVELS.forEach(function(lv, i){
+    var total = PECK.length * (lv.perBird || 2);
+    var b = document.createElement('button');
+    b.className = 'lv' + (i <= progress ? '' : ' locked');
+    b.innerHTML = '<span class="big">🐦</span><span><b>第 ' + (i + 1) + ' 关 · ' + lv.name +
+                  '</b><small>' + (i <= progress ? '🐷×' + lv.pigs.length + ' · 🐦×' + total : '🔒 先过前一关') +
+                  '</small></span>';
+    if (i <= progress) b.addEventListener('click', function(){ startLevel(i); });
+    list.appendChild(b);
+  });
+  document.getElementById('menu').classList.remove('hide');
+}
+
+document.getElementById('restartBtn').addEventListener('click', function(){
+  if (mode === 'playing' || mode === 'win' || mode === 'lose') startLevel(level);
+});
+document.getElementById('menuBtn').addEventListener('click', function(){ showMenu(); });
+
+/* ============ 主循环 ============ */
+function loop(now){
+  var dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  if (mode === 'playing' && bird){
+    stepPhysics(Math.min(dt, 0.032));
+    if (bird && prevBirdState !== 'done' && bird.state === 'done'){
+      flyTimer = 0;                  // 这只鸟刚落地，停一小会儿再换下一只
+    }
+    if (!bird || bird.state !== 'done') flyTimer = 0;
+    else {
+      flyTimer += dt;
+      if (queue.length > 0 && flyTimer > 0.5) nextBird();
+    }
+    prevBirdState = bird ? bird.state : null;
+  } else {
+    flyTimer = 0;
+  }
+  draw();
+  raf(loop);
+}
+
+showMenu();
+raf(loop);
+})();
+</script>
+</body>
+</html>

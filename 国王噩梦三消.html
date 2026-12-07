@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>国王噩梦·三消</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;height:100%;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:radial-gradient(circle at 50% 0%,#3b2a63,#1d1533 70%)}
+  body{display:flex;align-items:center;justify-content:center;color:#fff}
+  #wrap{width:min(96vw,560px);display:flex;flex-direction:column;gap:8px;align-items:center}
+  #top{width:100%;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);
+    border-radius:16px;padding:8px 12px;backdrop-filter:blur(6px)}
+  #lvName{font-weight:800;font-size:15px}
+  #moves{margin-left:auto;font-weight:800;font-size:15px;color:#ffd45c}
+  #bar{width:100%;height:14px;border-radius:9px;background:rgba(0,0,0,.35);overflow:hidden}
+  #barFill{height:100%;width:0;border-radius:9px;
+    background:linear-gradient(90deg,#7ee787,#ffd45c);transition:width .18s}
+  #stage{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.35);width:100%}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  #tip{font-size:14px;font-weight:700;color:#f0e9ff;text-align:center;
+    background:rgba(255,255,255,.1);border-radius:12px;padding:6px 12px;width:100%}
+  .ov{position:absolute;inset:0;background:rgba(15,10,30,.72);display:flex;align-items:center;
+    justify-content:center;z-index:5;backdrop-filter:blur(3px)}
+  .ov.hide{display:none}
+  .card{background:#2b2247;border-radius:22px;padding:22px 24px;text-align:center;
+    box-shadow:0 10px 0 rgba(0,0,0,.35);max-width:92%;max-height:94%;overflow:auto}
+  .card h2{margin:0 0 8px;font-size:26px;color:#ffd45c}
+  .card p{margin:0 0 14px;font-size:15px;line-height:1.6;color:#e2d9ff}
+  .btn{border:none;border-radius:14px;padding:10px 18px;font-size:16px;font-weight:800;
+    color:#3a2a00;background:linear-gradient(#ffe08a,#ffc02e);box-shadow:0 4px 0 #c98f00;cursor:pointer;
+    font-family:inherit}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #c98f00}
+  .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  @media (max-width:480px){
+    #wrap{width:100vw;gap:5px}
+    #top{padding:6px 8px;border-radius:12px}
+    #lvName,#moves{font-size:13px}
+    #tip{font-size:12px;padding:4px 8px}
+    .card{padding:14px}
+    .card h2{font-size:20px}
+    .card p{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="top">
+    <div id="lvName">第 1 关</div>
+    <div id="moves">步数 20</div>
+  </div>
+  <div id="bar"><div id="barFill"></div></div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay" class="ov hide">
+      <div class="card">
+        <h2 id="ovTitle">过关！</h2>
+        <p id="ovText"></p>
+        <div class="btns" id="ovBtns"></div>
+      </div>
+    </div>
+    <div id="menu" class="ov">
+      <div class="card">
+        <h2>👑 国王噩梦</h2>
+        <p>点一个图案，再点它旁边一个，两个就换位置。<br>三个一样的连成一条线就会消失！<br>四个、五个连在一起有大惊喜。</p>
+        <div class="btns"><button class="btn" id="startBtn">开始游戏</button></div>
+      </div>
+    </div>
+  </div>
+  <div id="tip">点一个图案，再点旁边的图案，换位置让三个一样的连成一条线。</div>
+</div>
+<script>
+(function(){
+  loadFromStorage();
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+
+  var COLS = 8, ROWS = 8;
+  var CELL = 62, PAD = 10;
+  var W = COLS * CELL + PAD * 2;
+  var H = ROWS * CELL + PAD * 2;
+  cv.width = W; cv.height = H;
+
+  /* 图案：颜色好认、形状也好认，色盲也分得清 */
+  var KINDS = [
+    {id:'heart', emoji:'❤️', col:'#ff5c8a', dark:'#c2185b'},
+    {id:'star',  emoji:'⭐', col:'#ffd43b', dark:'#c98f00'},
+    {id:'drop',  emoji:'💧', col:'#4dabf7', dark:'#1c7ed6'},
+    {id:'leaf',  emoji:'🍀', col:'#51cf66', dark:'#2f9e44'},
+    {id:'crown', emoji:'👑', col:'#b197fc', dark:'#7048e8'},
+    {id:'moon',  emoji:'🌙', col:'#ffa94d', dark:'#e8590c'}
+  ];
+
+  /* 关卡：目标 + 步数，越往后越多 */
+  var LEVELS = [
+    {goal:18, moves:9, name:'城堡大厅'},
+    {goal:24, moves:11, name:'王座之间'},
+    {goal:30, moves:12, name:'皇家花园'},
+    {goal:36, moves:13, name:'高塔顶端'},
+    {goal:44, moves:14, name:'国王的梦'},
+    {goal:52, moves:15, name:'噩梦深处'},
+    {goal:60, moves:18, name:'黎明之前'},
+    {goal:70, moves:20, name:'唤醒国王'}
+  ];
+
+  var mode = 'menu', level = 0, goal = 18, movesLeft = 20, cleared = 0;
+  var grid = [];      // grid[r][c] = {kind, id, x, y, sc, pop, special}
+  var sel = null, nextId = 1;
+  var busy = false, particles = [], lastT = performance.now(), shake = 0;
+  var progress = 0;
+
+  function loadFromStorage(){
+    try { progress = parseInt(localStorage.getItem('kingDreamLv') || '0', 10) || 0; } catch (e) { progress = 0; }
+  }
+
+  var AC = null;
+  function beep(freq, dur, vol){
+    try{
+      if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.value = vol || 0.05;
+      o.connect(g); g.connect(AC.destination);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+      o.stop(AC.currentTime + dur);
+    }catch(e){}
+  }
+
+  function rnd(n){ return Math.floor(Math.random() * n); }
+  function cellX(c){ return PAD + c * CELL + CELL / 2; }
+  function cellY(r){ return PAD + r * CELL + CELL / 2; }
+
+  function makeTile(kind, r, c){
+    return {kind:kind, id:nextId++, x:cellX(c), y:cellY(r), sc:1, pop:0, special:0, spcPop:0};
+  }
+
+  /* 初始化棋盘：保证一开始没有现成的三连 */
+  function newBoard(){
+    grid = [];
+    for (var r = 0; r < ROWS; r++){
+      grid[r] = [];
+      for (var c = 0; c < COLS; c++){
+        var ok = [];
+        for (var k = 0; k < KINDS.length; k++){
+          if (c >= 2 && grid[r][c - 1].kind === k && grid[r][c - 2].kind === k) continue;
+          if (r >= 2 && grid[r - 1][c].kind === k && grid[r - 2][c].kind === k) continue;
+          ok.push(k);
+        }
+        grid[r][c] = makeTile(ok[rnd(ok.length)], r, c);
+      }
+    }
+  }
+
+  /* 找所有能连成 3 个以上的横线和竖线 */
+  function findMatches(){
+    var hits = [];
+    var r, c, k, run;
+    for (r = 0; r < ROWS; r++){
+      run = 1;
+      for (c = 1; c <= COLS; c++){
+        var same = c < COLS && grid[r][c] && grid[r][c - 1] && grid[r][c].kind === grid[r][c - 1].kind;
+        if (same) run++;
+        else {
+          if (run >= 3){
+            var grp = [];
+            for (k = c - run; k < c; k++) grp.push([r, k]);
+            hits.push(grp);
+          }
+          run = 1;
+        }
+      }
+    }
+    for (c = 0; c < COLS; c++){
+      run = 1;
+      for (r = 1; r <= ROWS; r++){
+        var same2 = r < ROWS && grid[r][c] && grid[r - 1][c] && grid[r][c].kind === grid[r - 1][c].kind;
+        if (same2) run++;
+        else {
+          if (run >= 3){
+            var grp2 = [];
+            for (k = r - run; k < r; k++) grp2.push([k, c]);
+            hits.push(grp2);
+          }
+          run = 1;
+        }
+      }
+    }
+    return hits;
+  }
+
+  function anyMove(){
+    for (var r = 0; r < ROWS; r++){
+      for (var c = 0; c < COLS; c++){
+        if (c + 1 < COLS){
+          swapData(r, c, r, c + 1);
+          var ok1 = findMatches().length > 0;
+          swapData(r, c, r, c + 1);
+          if (ok1) return true;
+        }
+        if (r + 1 < ROWS){
+          swapData(r, c, r + 1, c);
+          var ok2 = findMatches().length > 0;
+          swapData(r, c, r + 1, c);
+          if (ok2) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function swapData(r1, c1, r2, c2){
+    var a = grid[r1][c1], b = grid[r2][c2];
+    var tmp = a.kind; a.kind = b.kind; b.kind = tmp;
+    var ts = a.special; a.special = b.special; b.special = ts;
+  }
+
+  function reshuffle(){
+    var pool = [];
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) pool.push(grid[r][c].kind);
+    var guard = 0;
+    do {
+      for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) grid[r][c].kind = pool[rnd(pool.length)];
+      guard++;
+    } while ((findMatches().length > 0 || !anyMove()) && guard < 200);
+  }
+
+  /* ===== 消除：一次消掉的整组，顺便做特殊奖励 ===== */
+  function burst(cells, madeSpecial){
+    var gained = 0;
+    for (var i = 0; i < cells.length; i++){
+      var r = cells[i][0], c = cells[i][1];
+      var t = grid[r][c];
+      if (!t) continue;
+      if (!madeSpecial || !(madeSpecial.r === r && madeSpecial.c === c)){
+        popTile(t);
+        grid[r][c] = null;
+        gained++;
+      }
+    }
+    return gained;
+  }
+
+  function popTile(t){
+    t.pop = 0.34;
+    for (var i = 0; i < 7; i++){
+      particles.push({x:t.x, y:t.y, vx:(Math.random() - .5) * 240,
+        vy:(Math.random() - .5) * 240 - 60, life:0.5, col:KINDS[t.kind].col});
+    }
+  }
+
+  /* 一组消除后：4 连给「炮弹」，5 连给「彩虹炸弹」 */
+  function resolveMatches(){
+    if (busy) return;
+    var hits = findMatches();
+    if (!hits.length) return;
+    busy = true;
+
+    var specialAt = null;
+    var best = null;
+    for (var h = 0; h < hits.length; h++){
+      if (hits[h].length >= 4 && (!best || hits[h].length > best.length)) best = hits[h];
+    }
+    var gained = 0;
+    if (best){
+      var mid = best[Math.floor(best.length / 2)];
+      var mk = hits.length ? grid[mid[0]][mid[1]].kind : 0;
+      specialAt = {r:mid[0], c:mid[1], kind:mk, type: best.length >= 5 ? 2 : 1};
+    }
+
+    var all = [];
+    for (var h2 = 0; h2 < hits.length; h2++){
+      for (var i = 0; i < hits[h2].length; i++) all.push(hits[h2][i]);
+    }
+    var seen = {};
+    var uniq = [];
+    for (var u = 0; u < all.length; u++){
+      var key = all[u][0] + '_' + all[u][1];
+      if (seen[key]) continue;
+      seen[key] = 1;
+      uniq.push(all[u]);
+    }
+    gained = burst(uniq, specialAt);
+    cleared += gained;
+    if (gained > 0) beep(520 + Math.min(gained, 10) * 40, .12, .05);
+    if (uniq.length >= 4) shake = Math.max(shake, 0.3);
+    updateHud();
+
+    if (specialAt){
+      var st = grid[specialAt.r][specialAt.c];
+      if (st){
+        st.special = specialAt.type;
+        st.spcPop = 1;
+        beep(1050, .18, .06);
+      }
+    }
+
+    setTimeout(function(){
+      gravity();
+      setTimeout(function(){
+        busy = false;
+        if (findMatches().length) resolveMatches();
+        else { afterSettle(); }
+      }, 260);
+    }, 250);
+  }
+
+  function gravity(){
+    for (var c = 0; c < COLS; c++){
+      var write = ROWS - 1;
+      for (var r = ROWS - 1; r >= 0; r--){
+        if (grid[r][c]){
+          if (write !== r){
+            grid[write][c] = grid[r][c];
+            grid[r][c] = null;
+          }
+          write--;
+        }
+      }
+      var fromTop = write + 1;
+      for (var r2 = write; r2 >= 0; r2--){
+        var t = makeTile(rnd(KINDS.length), r2, c);
+        t.y = -CELL * (fromTop - r2) - 20;
+        grid[r2][c] = t;
+      }
+    }
+  }
+
+  function afterSettle(){
+    if (!anyMove()){ reshuffle(); beep(300, .2, .05); }
+    checkWin();
+  }
+
+  function checkWin(){
+    if (mode !== 'playing' || busy) return;
+    if (cleared >= goal){ finish(true); return; }
+    if (movesLeft <= 0){ finish(false); }
+  }
+
+  /* ===== 点击 / 交换 ===== */
+  function tapCell(r, c){
+    if (mode !== 'playing' || busy) return;
+    var t = grid[r][c];
+    if (!t) return;
+
+    /* 点彩虹炸弹：直接把同色的全炸掉 */
+    if (t.special === 2){
+      var k = t.kind;
+      var list = [];
+      for (var rr = 0; rr < ROWS; rr++) for (var cc = 0; cc < COLS; cc++){
+        if (grid[rr][cc] && grid[rr][cc].kind === k) list.push([rr, cc]);
+      }
+      popTile(t);
+      grid[r][c] = null;
+      var g = burst(list, null);
+      cleared += g;
+      beep(900, .25, .07);
+      shake = 0.5;
+      updateHud();
+      busy = true;
+      setTimeout(function(){
+        gravity();
+        setTimeout(function(){ busy = false; resolveMatches(); if (!findMatches().length) afterSettle(); }, 260);
+      }, 250);
+      return;
+    }
+
+    if (!sel){
+      sel = {r:r, c:c};
+      beep(660, .06, .04);
+      return;
+    }
+    if (sel.r === r && sel.c === c){ sel = null; return; }
+    var dr = Math.abs(sel.r - r), dc = Math.abs(sel.c - c);
+    if (dr + dc !== 1){ sel = {r:r, c:c}; return; }
+
+    trySwap(sel.r, sel.c, r, c);
+    sel = null;
+  }
+
+  function trySwap(r1, c1, r2, c2){
+    busy = true;
+    swapData(r1, c1, r2, c2);
+    var a = grid[r1][c1], b = grid[r2][c2];
+    var ax = a.x, ay = a.y, bx = b.x, by = b.y;
+    a.x = bx; a.y = by; b.x = ax; b.y = ay;
+
+    var swappedSpecial = a.special === 1 || b.special === 1;
+    if (findMatches().length === 0 && !swappedSpecial){
+      // 换不出三连：换回去
+      setTimeout(function(){
+        swapData(r1, c1, r2, c2);
+        var a2 = grid[r1][c1], b2 = grid[r2][c2];
+        var ax2 = a2.x, ay2 = a2.y;
+        a2.x = b2.x; a2.y = b2.y; b2.x = ax2; b2.y = ay2;
+        beep(220, .12, .05);
+        busy = false;
+      }, 200);
+      return;
+    }
+
+    movesLeft--;
+    updateHud();
+    beep(760, .08, .05);
+
+    setTimeout(function(){
+      if (swappedSpecial) fireCannon(r1, c1, r2, c2);
+      busy = false;
+      if (findMatches().length) resolveMatches();
+      else afterSettle();
+    }, 210);
+  }
+
+  /* 炮弹：把它的上下左右一大片都炸掉 */
+  function fireCannon(r1, c1, r2, c2){
+    var hit = {};
+    [[r1, c1], [r2, c2]].forEach(function(p){
+      var r = p[0], c = p[1];
+      var t = grid[r][c];
+      if (!t || t.special !== 1) return;
+      hit[r + '_' + c] = [r, c];
+      for (var i = 1; i <= 1; i++){
+        [[r - i, c], [r + i, c], [r, c - i], [r, c + i]].forEach(function(q){
+          if (q[0] >= 0 && q[0] < ROWS && q[1] >= 0 && q[1] < COLS) hit[q[0] + '_' + q[1]] = q;
+        });
+      }
+    });
+    var list = [];
+    Object.keys(hit).forEach(function(k){ list.push(hit[k]); });
+    if (!list.length) return;
+    var gained = 0;
+    for (var i = 0; i < list.length; i++){
+      var t = grid[list[i][0]][list[i][1]];
+      if (!t) continue;
+      popTile(t);
+      grid[list[i][0]][list[i][1]] = null;
+      gained++;
+    }
+    cleared += gained;
+    shake = 0.55;
+    beep(140, .3, .08);
+    updateHud();
+    gravity();
+  }
+
+  /* ===== 画面 ===== */
+  function roundRect(x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  /* 图案全部用画布自己画，不靠 emoji 字体，换电脑也不会变成空白 */
+  function drawShape(kind, R, k){
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = k.dark;
+    if (kind === 0){
+      // 爱心
+      ctx.beginPath();
+      ctx.moveTo(0, R * 0.78);
+      ctx.bezierCurveTo(-R * 1.35, -R * 0.1, -R * 0.55, -R * 1.05, 0, -R * 0.38);
+      ctx.bezierCurveTo(R * 0.55, -R * 1.05, R * 1.35, -R * 0.1, 0, R * 0.78);
+      ctx.closePath();
+      ctx.fillStyle = k.col; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.ellipse(-R * 0.42, -R * 0.35, R * 0.22, R * 0.14, -0.6, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 1){
+      // 星星
+      ctx.beginPath();
+      for (var i = 0; i < 10; i++){
+        var rr = i % 2 === 0 ? R : R * 0.46;
+        var a = -Math.PI / 2 + i * Math.PI / 5;
+        var px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = k.col; ctx.fill(); ctx.stroke();
+    } else if (kind === 2){
+      // 水滴
+      ctx.beginPath();
+      ctx.moveTo(0, -R * 1.05);
+      ctx.bezierCurveTo(R * 0.85, -R * 0.15, R * 0.82, R * 0.85, 0, R * 0.9);
+      ctx.bezierCurveTo(-R * 0.82, R * 0.85, -R * 0.85, -R * 0.15, 0, -R * 1.05);
+      ctx.closePath();
+      ctx.fillStyle = k.col; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      ctx.beginPath(); ctx.ellipse(-R * 0.28, R * 0.18, R * 0.16, R * 0.26, 0.3, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 3){
+      // 四叶草
+      ctx.fillStyle = k.col;
+      for (var q = 0; q < 4; q++){
+        ctx.save();
+        ctx.rotate(q * Math.PI / 2);
+        ctx.beginPath();
+        ctx.ellipse(0, -R * 0.5, R * 0.46, R * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = k.dark;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.14, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 4){
+      // 王冠
+      ctx.beginPath();
+      ctx.moveTo(-R * 0.95, R * 0.6);
+      ctx.lineTo(-R * 0.95, -R * 0.15);
+      ctx.lineTo(-R * 0.46, R * 0.24);
+      ctx.lineTo(0, -R * 0.72);
+      ctx.lineTo(R * 0.46, R * 0.24);
+      ctx.lineTo(R * 0.95, -R * 0.15);
+      ctx.lineTo(R * 0.95, R * 0.6);
+      ctx.closePath();
+      ctx.fillStyle = k.col; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = k.dark;
+      ctx.beginPath(); ctx.arc(0, R * 0.28, R * 0.14, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 月牙
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.9, Math.PI * 0.32, Math.PI * 1.68, false);
+      ctx.arc(R * 0.42, 0, R * 0.74, Math.PI * 1.62, Math.PI * 0.38, true);
+      ctx.closePath();
+      ctx.fillStyle = k.col; ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - .5) * 14 * shake, (Math.random() - .5) * 14 * shake);
+
+    // 背景
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#3b2a63');
+    g.addColorStop(1, '#241a3f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // 格子底
+    for (var r = 0; r < ROWS; r++){
+      for (var c = 0; c < COLS; c++){
+        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.03)';
+        roundRect(PAD + c * CELL + 2, PAD + r * CELL + 2, CELL - 4, CELL - 4, 12);
+        ctx.fill();
+      }
+    }
+
+    // 选中框
+    if (sel){
+      ctx.strokeStyle = '#ffd45c';
+      ctx.lineWidth = 4;
+      roundRect(PAD + sel.c * CELL + 3, PAD + sel.r * CELL + 3, CELL - 6, CELL - 6, 12);
+      ctx.stroke();
+    }
+
+    // 图案
+    for (var r2 = 0; r2 < ROWS; r2++){
+      for (var c2 = 0; c2 < COLS; c2++){
+        var t = grid[r2][c2];
+        if (!t) continue;
+        var k = KINDS[t.kind];
+        var pop = t.pop > 0 ? t.pop : 0;
+        var scale = 1 + pop * 0.7;
+        ctx.save();
+        ctx.globalAlpha = pop > 0 ? Math.max(0, pop / 0.34) : 1;
+        ctx.translate(t.x, t.y);
+        ctx.scale(scale, scale);
+        if (t.special === 1){
+          ctx.fillStyle = k.dark;
+          roundRect(-CELL / 2 + 6, -CELL / 2 + 6, CELL - 12, CELL - 12, 14);
+          ctx.fill();
+        } else if (t.special === 2){
+          var rg = ctx.createRadialGradient(0, 0, 4, 0, 0, CELL * 0.46);
+          rg.addColorStop(0, '#ffffff');
+          rg.addColorStop(.5, k.col);
+          rg.addColorStop(1, k.dark);
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.arc(0, 0, CELL * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        drawShape(t.kind, CELL * 0.42, k);
+        if (t.special === 1){
+          ctx.font = '700 13px "PingFang SC","Microsoft YaHei",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff';
+          ctx.fillText('炮', 0, CELL * 0.31);
+        } else if (t.special === 2){
+          ctx.font = '700 13px "PingFang SC","Microsoft YaHei",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#3a2a00';
+          ctx.fillText('炸', 0, CELL * 0.31);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 粒子
+    for (var i = 0; i < particles.length; i++){
+      var pa = particles[i];
+      ctx.globalAlpha = Math.max(0, pa.life * 2);
+      ctx.fillStyle = pa.col;
+      ctx.beginPath();
+      ctx.arc(pa.x, pa.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function updateHud(){
+    document.getElementById('moves').textContent = '步数 ' + Math.max(0, movesLeft);
+    var p = Math.min(1, cleared / goal);
+    document.getElementById('barFill').style.width = (p * 100).toFixed(1) + '%';
+    document.getElementById('lvName').textContent = '第 ' + (level + 1) + ' 关 · ' + LEVELS[level].name +
+      '  ' + Math.min(cleared, goal) + '/' + goal;
+  }
+
+  function step(dt){
+    var moving = false;
+    for (var r = 0; r < ROWS; r++){
+      for (var c = 0; c < COLS; c++){
+        var t = grid[r][c];
+        if (!t) continue;
+        var tx = cellX(c), ty = cellY(r);
+        if (Math.abs(t.x - tx) > 0.5 || Math.abs(t.y - ty) > 0.5){
+          t.x += (tx - t.x) * Math.min(1, dt * 14);
+          t.y += (ty - t.y) * Math.min(1, dt * 14);
+          if (Math.abs(t.x - tx) < 0.5) t.x = tx;
+          if (Math.abs(t.y - ty) < 0.5) t.y = ty;
+          moving = true;
+        }
+        if (t.pop > 0) t.pop = Math.max(0, t.pop - dt);
+        if (t.spcPop > 0) t.spcPop = Math.max(0, t.spcPop - dt * 2);
+      }
+    }
+    for (var i = particles.length - 1; i >= 0; i--){
+      var pa = particles[i];
+      pa.vy += 900 * dt;
+      pa.x += pa.vx * dt;
+      pa.y += pa.vy * dt;
+      pa.life -= dt;
+      if (pa.life <= 0) particles.splice(i, 1);
+    }
+    if (shake > 0) shake = Math.max(0, shake - dt * 2);
+    return moving;
+  }
+
+  /* ===== 关卡流程 ===== */
+  function startLevel(i){
+    level = i;
+    var L = LEVELS[i];
+    goal = L.goal;
+    movesLeft = L.moves;
+    cleared = 0;
+    sel = null;
+    busy = false;
+    particles = [];
+    document.getElementById('menu').classList.add('hide');
+    document.getElementById('overlay').classList.add('hide');
+    newBoard();
+    mode = 'playing';
+    updateHud();
+    document.getElementById('tip').textContent =
+      '消掉 ' + goal + ' 个图案就过关！四个连一起会变成炮弹，五个连一起会有大炸弹。';
+    window.__game = {get grid(){return grid;}, get mode(){return mode;}, get cleared(){return cleared;},
+                     get moves(){return movesLeft;}, get goal(){return goal;}, get sel(){return sel;},
+                     get busy(){return busy;}, set cleared(v){cleared = v;},
+                     set moves(v){movesLeft = v;}, tap:tapCell, start:startLevel,
+                     find:function(){return findMatches();},
+                     /* 自动玩几步（测试用，同步计算） */
+                     autoPlay:function(n){
+                       var log = [];
+                       for (var step = 0; step < n; step++){
+                         if (mode !== 'playing'){ log.push('END:' + mode); break; }
+                         var mvs = [];
+                         for (var r = 0; r < ROWS; r++){
+                           for (var c = 0; c < COLS; c++){
+                             if (c + 1 < COLS) mvs.push([r, c, r, c + 1]);
+                             if (r + 1 < ROWS) mvs.push([r, c, r + 1, c]);
+                           }
+                         }
+                         var picked = null;
+                         for (var m = 0; m < mvs.length && !picked; m++){
+                           var q = mvs[m];
+                           swapData(q[0], q[1], q[2], q[3]);
+                           if (findMatches().length > 0) picked = q;
+                           swapData(q[0], q[1], q[2], q[3]);
+                         }
+                         if (!picked){ log.push('nomove'); reshuffle(); continue; }
+                         swapData(picked[0], picked[1], picked[2], picked[3]);
+                         movesLeft--;
+                         var round = 0;
+                         while (findMatches().length && round++ < 20){
+                           var hits2 = findMatches();
+                           var cells = [], seen = {};
+                           for (var h = 0; h < hits2.length; h++) for (var i2 = 0; i2 < hits2[h].length; i2++){
+                             var key = hits2[h][i2][0] + '_' + hits2[h][i2][1];
+                             if (seen[key]) continue; seen[key] = 1; cells.push(hits2[h][i2]);
+                           }
+                           for (var u = 0; u < cells.length; u++){
+                             if (!grid[cells[u][0]][cells[u][1]]) continue;
+                             grid[cells[u][0]][cells[u][1]] = null;
+                             cleared++;
+                           }
+                           gravity();
+                         }
+                         log.push(movesLeft + ':' + cleared);
+                         if (cleared >= goal){ finish(true); log.push('WIN'); break; }
+                         if (movesLeft <= 0){ finish(false); log.push('LOSE'); break; }
+                       }
+                       updateHud();
+                       return log.join(' ');
+                     }};
+  }
+
+  function addBtn(box, text, fn){
+    var b = document.createElement('button');
+    b.className = 'btn';
+    b.textContent = text;
+    b.addEventListener('click', fn);
+    box.appendChild(b);
+  }
+
+  function finish(win){
+    mode = win ? 'win' : 'lose';
+    document.getElementById('ovTitle').textContent = win ? '🎉 过关啦！' : '🌙 梦醒了';
+    document.getElementById('ovText').textContent = win
+      ? '第 ' + (level + 1) + ' 关「' + LEVELS[level].name + '」一共消掉了 ' + cleared + ' 个图案。'
+      : '还差 ' + (goal - cleared) + ' 个，再试一次就好啦。';
+    var box = document.getElementById('ovBtns');
+    box.innerHTML = '';
+    var cur = level;
+    if (win && cur + 1 < LEVELS.length) addBtn(box, '下一关 →', function(){ startLevel(cur + 1); });
+    addBtn(box, '再玩一次', function(){ startLevel(cur); });
+    if (win && cur + 1 > progress){
+      progress = cur + 1;
+      try { localStorage.setItem('kingDreamLv', String(progress)); } catch (e) {}
+    }
+    if (win && cur + 1 >= LEVELS.length){
+      document.getElementById('ovTitle').textContent = '🏆 国王被唤醒啦！';
+    }
+    document.getElementById('overlay').classList.remove('hide');
+    beep(win ? 880 : 200, win ? .5 : .4, .07);
+  }
+
+  /* ===== 输入 ===== */
+  function toCell(ev){
+    var rect = cv.getBoundingClientRect();
+    var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    var x = (cx - rect.left) * (W / rect.width);
+    var y = (cy - rect.top) * (H / rect.height);
+    var c = Math.floor((x - PAD) / CELL);
+    var r = Math.floor((y - PAD) / CELL);
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+    return {r:r, c:c};
+  }
+
+  /* 按住往旁边一划就交换；也可以点一个再点旁边一个 */
+  var down = null;
+
+  function pointerDown(ev){
+    if (mode !== 'playing') return;
+    ev.preventDefault();
+    if (ev.button !== undefined && ev.button > 0) return;
+    var p = toCell(ev);
+    if (!p) return;
+    ensureLoop();
+    down = {r:p.r, c:p.c, x:(ev.touches ? ev.touches[0].clientX : ev.clientX),
+            y:(ev.touches ? ev.touches[0].clientY : ev.clientY), moved:false};
+    tapCell(p.r, p.c);
+  }
+
+  function pointerMove(ev){
+    if (!down || busy || mode !== 'playing') return;
+    ev.preventDefault();
+    var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    var dx = cx - down.x, dy = cy - down.y;
+    var rect = cv.getBoundingClientRect();
+    var unit = CELL * (rect.width / W) * 0.6;     // 划出六成格子就算换
+    if (Math.abs(dx) < unit && Math.abs(dy) < unit) return;
+    var c2 = down.c, r2 = down.r;
+    var p0 = {r:down.r, c:down.c};
+    if (Math.abs(dx) > Math.abs(dy)) c2 += dx > 0 ? 1 : -1;
+    else r2 += dy > 0 ? 1 : -1;
+    down = null;
+    sel = null;
+    if (r2 < 0 || r2 >= ROWS || c2 < 0 || c2 >= COLS) return;
+    trySwap(p0.r, p0.c, r2, c2);
+  }
+
+  function pointerUp(){
+    down = null;
+  }
+
+  cv.addEventListener('mousedown', pointerDown);
+  cv.addEventListener('touchstart', pointerDown, {passive:false});
+  cv.addEventListener('mousemove', pointerMove);
+  cv.addEventListener('touchmove', pointerMove, {passive:false});
+  window.addEventListener('mouseup', pointerUp);
+  window.addEventListener('touchend', pointerUp);
+  window.addEventListener('touchcancel', pointerUp);
+
+  document.getElementById('startBtn').addEventListener('click', function(){
+    startLevel(Math.min(progress, LEVELS.length - 1));
+  });
+
+  /* ===== 主循环 ===== */
+  var raf = window.requestAnimationFrame;
+  var loopRunning = false;
+  function loop(now){
+    var dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+    if (mode !== 'menu') step(dt);
+    draw();
+    raf(loop);
+  }
+  function ensureLoop(){
+    draw();
+    if (!loopRunning){
+      loopRunning = true;
+      lastT = performance.now();
+      raf(loop);
+    }
+  }
+  window.__ensure = ensureLoop;
+
+  /* 切回页面、或者窗口大小变了，都保证画面在刷新 */
+  document.addEventListener('visibilitychange', ensureLoop);
+  window.addEventListener('focus', ensureLoop);
+
+  /* 万一主循环被浏览器停掉了（切后台回来之类的），点了棋盘也重画一次 */
+  window.__redraw = function(){ draw(); };
+
+  document.getElementById('lvName').textContent = '第 1 关 · ' + LEVELS[0].name;
+  document.getElementById('menu').classList.remove('hide');
+  window.__startKing = startLevel;
+  ensureLoop();
+})();
+</script>
+</body>
+</html>

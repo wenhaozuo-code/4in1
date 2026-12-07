@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的游戏合集</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:radial-gradient(circle at 50% -10%,#d6f1ff 0%,#a9dcf8 40%,#7cc4ea 100%);
+    color:#22252e}
+  #wrap{max-width:1000px;margin:0 auto;padding:26px 16px 44px}
+  h1{margin:6px 0 4px;text-align:center;font-size:34px;color:#1f4f77;
+     text-shadow:0 3px 0 #ffffffaa}
+  #sub{text-align:center;color:#3d6b8c;font-size:15px;font-weight:700;margin-bottom:22px}
+  #grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .card{display:flex;flex-direction:column;align-items:center;text-decoration:none;
+    background:#fffdf6;border-radius:24px;padding:18px 14px 16px;text-align:center;
+    box-shadow:0 9px 0 rgba(30,70,100,.22);transition:transform .12s ease,box-shadow .12s ease}
+  .card:hover{transform:translateY(-4px);box-shadow:0 13px 0 rgba(30,70,100,.22)}
+  .card:active{transform:translateY(3px);box-shadow:0 5px 0 rgba(30,70,100,.22)}
+  .icon{width:112px;height:112px;border-radius:28px;display:flex;align-items:center;
+    justify-content:center;font-size:58px;line-height:1;box-shadow:inset 0 -6px 0 rgba(0,0,0,.10)}
+  .name{margin-top:14px;font-size:21px;font-weight:900;color:#20476b}
+  .desc{margin-top:6px;font-size:13px;line-height:1.5;color:#5c7080;font-weight:700}
+  .go{margin-top:12px;font-size:14px;font-weight:900;color:#fff;background:#4a90d9;
+    border-radius:12px;padding:7px 18px;box-shadow:0 4px 0 #2f6b9f}
+  .c1 .icon{background:#bfe6b0}
+  .c2 .icon{background:#ffd9a8}
+  .c3 .icon{background:#cfe0ff}
+  .c4 .icon{background:#f7cef0}
+  footer{margin-top:30px;text-align:center;color:#3d6b8c;font-size:12px;font-weight:700;opacity:.8}
+  @media (max-width:520px){
+    h1{font-size:26px}
+    #grid{gap:14px;grid-template-columns:repeat(2,1fr)}
+    .icon{width:88px;height:88px;font-size:46px;border-radius:22px}
+    .name{font-size:17px}
+    .desc{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>🎮 我的游戏合集</h1>
+  <div id="sub">点一下图标，就能进去玩啦～</div>
+  <div id="grid">
+    <a class="card c1" href="宝可梦大冒险.html">
+      <div class="icon">🔴</div>
+      <div class="name">宝可梦大冒险</div>
+      <div class="desc">抓宝可梦 · 回合打架 · 换精灵上场</div>
+      <div class="go">开始玩</div>
+    </a>
+    <a class="card c2" href="草坪塔战.html">
+      <div class="icon">🌻</div>
+      <div class="name">草坪塔战</div>
+      <div class="desc">种植物挡僵尸 · 6 关 · 越打越难</div>
+      <div class="go">开始玩</div>
+    </a>
+    <a class="card c3" href="小鸟攻城记.html">
+      <div class="icon">🐦</div>
+      <div class="name">小鸟攻城记</div>
+      <div class="desc">拉弹弓 · 5 种小鸟 · 撞倒城堡</div>
+      <div class="go">开始玩</div>
+    </a>
+    <a class="card c4" href="国王噩梦三消.html">
+      <div class="icon">👑</div>
+      <div class="name">国王噩梦三消</div>
+      <div class="desc">划一划消三连 · 8 关越消越多</div>
+      <div class="go">开始玩</div>
+    </a>
+  </div>
+  <footer>全部是单页小游戏，手机和电脑都能玩 🌈</footer>
+</div>
+</body>
+</html>
