@@ -187,7 +187,11 @@ function generate(seed){
     var n  = fbm(x/58, z/58, SEED, 4);
     var n2 = fbm(x/17, z/17, SEED+555, 3);
     var hills = (n-0.44)*56 + (n2-0.5)*10;
-    var h = Math.floor(SEA + 2 + hills);
+    /* 平原：低频遮罩决定某片区域被推平，留出大片能盖房子的草地 */
+    var np = fbm(x/44, z/44, SEED+7717, 3);
+    var pt = (np-0.655)/0.03; if(pt<0) pt=0; if(pt>1) pt=1;
+    var plainH = SEA + 5;
+    var h = Math.floor((SEA + 2 + hills)*(1-pt) + plainH*pt);
     if(h < 4) h = 4;
     if(h > CY-14) h = CY-14;
     var beach = h <= SEA+1;
@@ -214,6 +218,7 @@ function generate(seed){
   for(x=3;x<CX-3;x++) for(z=3;z<CZ-3;z++){
     var hh = surfaceY(x+0.5, z+0.5) - 1;
     if(getBlock(x,hh,z) !== GRASS) continue;
+    if(fbm(x/44, z/44, SEED+7717, 3) > 0.655) continue;   /* 平原上不长树，留空 */
     if(hash2(x,z,SEED+991) < 0.986) continue;
     var th = 4 + Math.floor(hash2(x,z,SEED+7)*3);
     var k, dx, dy, dz;
@@ -928,7 +933,7 @@ document.getElementById('btnPause').addEventListener('pointerdown', function(e){
 
 /* ---------- 怪物 / 昼夜 ---------- */
 var mobs = [], particles = [], dayTime = 0.38, dayNum = 1, hp = 20, hurtT = 0, spawnT = 0, healT = 0;
-var DAY_LEN = 240;   /* 一整天 240 秒 */
+var DAY_LEN = 480;   /* 一整天 480 秒，白天黑夜都过得慢一些 */
 
 function isNight(){ return dayTime > 0.52; }
 
@@ -1075,8 +1080,8 @@ function updateMobs(dt){
   var night = isNight();
   spawnT -= dt;
   if(spawnT <= 0){
-    spawnT = night ? 3.5 : 12.0;
-    var cap = night ? 5 : 2;
+    spawnT = night ? 7.0 : 22.0;
+    var cap = night ? 3 : 1;
     if(mobs.length < cap){
       var n = night ? (Math.random() < 0.65 ? 1 : 2) : 1;
       for(var i=0;i<n;i++) spawnMob(night && Math.random() < 0.62 ? 'creeper' : 'zombie');
