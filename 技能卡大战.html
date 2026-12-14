@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>技能卡大战</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:radial-gradient(circle at 50% 0%,#2a2340 0%,#1a1630 55%,#100e20 100%);color:#fff}
+  #wrap{width:100vw;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+  #hud{width:min(100vw,1080px);display:flex;gap:10px;align-items:center;padding:6px 12px 0;font-size:14px;font-weight:900}
+  #hud .k{color:#ffd23a}
+  .bar{height:16px;border-radius:9px;background:#00000055;border:3px solid #ffffff2e;overflow:hidden;flex:1}
+  .bar > i{display:block;height:100%;width:100%;background:linear-gradient(#7dff8a,#27c94a)}
+  .bar.hp > i{background:linear-gradient(#ff8f8f,#e8443a)}
+  .bar.mana > i{background:linear-gradient(#8fd4ff,#3b8fe0)}
+  #stage{position:relative;width:min(100vw,1080px);border-radius:16px;overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.35)}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  #ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(8,10,24,.85);backdrop-filter:blur(3px);z-index:5}
+  #ov.hide{display:none}
+  .card{background:#221d3c;border:4px solid #453b73;border-radius:22px;padding:20px 24px;text-align:center;
+    max-width:94%;box-shadow:0 10px 0 rgba(0,0,0,.35);max-height:94%;overflow:auto}
+  .card h1{margin:0 0 6px;font-size:29px;color:#ffd23a}
+  .card h2{margin:0 0 10px;font-size:20px;color:#7dff8a}
+  .card p{margin:0 0 8px;font-size:13px;line-height:1.65;color:#c3bce0}
+  .card .tips{font-size:12px;color:#9a93c0;line-height:1.7;text-align:left;background:#00000030;
+    border-radius:12px;padding:10px 14px;margin:10px 0}
+  .card b{color:#ffd23a}
+  .btn{margin:8px 4px 0;font-size:17px;font-weight:900;color:#2a1d00;background:#ffd23a;border:none;
+    border-radius:14px;padding:11px 26px;box-shadow:0 5px 0 #b58d0c;cursor:pointer;font-family:inherit}
+  .btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b58d0c}
+  .btn.alt{background:#7dff8a;box-shadow:0 5px 0 #2f8a44}
+  #hint{width:min(100vw,1080px);text-align:center;font-size:12px;color:#a79fd0;font-weight:700;padding-bottom:6px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <span>❤️ <span id="hpTxt">100</span></span>
+    <div class="bar hp"><i id="hpBar"></i></div>
+    <span>🔵 <span id="manaTxt">80</span></span>
+    <div class="bar mana" style="flex:.6"><i id="manaBar"></i></div>
+    <span class="k">第 <span id="waveTxt">1</span> 波</span>
+    <span class="k">🪙 <span id="coinTxt">0</span></span>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="ov"><div class="card" id="ovCard"></div></div>
+  </div>
+  <div id="hint">把一张技能卡拖到另一张卡上面 → 合成组合技！ · 按 1~6 或点一下卡放大招 · A/D 或 ← → 走位</div>
+</div>
+<script>
+(function(){
+"use strict";
+var doc = document;
+var cv = doc.getElementById('cv');
+var ctx = cv.getContext('2d');
+var W = 1080, H = 620;
+cv.width = W; cv.height = H;
+var EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+
+/* ===== 常量 ===== */
+var GROUND = 470;          // 地面
+var GRAV = 2000;
+var MINX = 60, MAXX = W - 60;
+var CARD_Y = 528, CARD_W = 148, CARD_H = 82, CARD_GAP = 8;
+var CARD_X0 = (W - (CARD_W * 6 + CARD_GAP * 5)) / 2;
+var SLOTS = 6;
+
+/* ===== 技能表 =====
+   kind: melee 近身 / ball 飞行物 / heal 回血 / guard 护盾 / field 范围
+   cost 蓝耗, cd 冷却秒, dmg 伤害 */
+var SKILLS = {
+  punch:  {emoji:'👊', name:'猛拳',   color:'#ff8a5c', cost:6,  cd:0.35, dmg:14, kind:'melee', reach:96,  desc:'近身一拳'},
+  slash:  {emoji:'⚔️', name:'剑气',   color:'#8fd4ff', cost:10, cd:0.6,  dmg:12, kind:'ball',  speed:760, desc:'飞出去的剑气'},
+  fire:   {emoji:'🔥', name:'火球',   color:'#ff6b3d', cost:14, cd:0.9,  dmg:18, kind:'ball',  speed:620, burn:true, desc:'会烧人的火球'},
+  ice:    {emoji:'❄️', name:'冰锥',   color:'#9fe6ff', cost:12, cd:0.8,  dmg:10, kind:'ball',  speed:700, freeze:true, desc:'打一下冻住'},
+  arrow:  {emoji:'🏹', name:'箭雨',   color:'#c9d86a', cost:16, cd:1.3,  dmg:11, kind:'volley', speed:820, desc:'一次射三支箭'},
+  heal:   {emoji:'💚', name:'回春',   color:'#7dff8a', cost:18, cd:2.5,  dmg:0,  kind:'heal',  heal:26, desc:'回一点血'},
+  shield: {emoji:'🛡️', name:'铁盾',   color:'#b8c4e0', cost:16, cd:3.0,  dmg:0,  kind:'guard', dur:5, desc:'一段时间挡伤害'},
+  shock:  {emoji:'⚡', name:'雷击',   color:'#ffe066', cost:22, cd:2.0,  dmg:26, kind:'field',  radius:120, desc:'打中一排的敌人'}
+};
+var SKILL_ORDER = ['punch','slash','fire','ice','arrow','heal','shield','shock'];
+
+/* ===== 组合技表 =====
+   a、b 是两张卡的类型，顺序不限。charge：冷却秒数 */
+var COMBOS = {
+  'punch+fire':   {name:'火焰拳',   emoji:'👊🔥', color:'#ff5a2b', cost:18, cd:2.2, dmg:30, kind:'nova',  radius:140, burnAll:true,  desc:'身上冒火，打中身边一圈'},
+  'punch+ice':    {name:'冰霜拳',   emoji:'👊❄️', color:'#8fe0ff', cost:18, cd:2.2, dmg:22, kind:'nova',  radius:130, freezeAll:true,desc:'身边一圈全冻住'},
+  'punch+shock':  {name:'雷拳',     emoji:'👊⚡', color:'#ffe066', cost:22, cd:2.4, dmg:34, kind:'dash',  dash:300, desc:'闪电冲刺撞过去'},
+  'fire+ice':     {name:'冰火雨',   emoji:'🔥❄️', color:'#c77dff', cost:26, cd:3.0, dmg:16, kind:'rain',  count:10,   desc:'天上掉火球和冰锥'},
+  'fire+arrow':   {name:'火箭雨',   emoji:'🚀',   color:'#ff8a3d', cost:24, cd:2.6, dmg:20, kind:'rain',  count:8, arrow:true, desc:'掉下一排火焰箭'},
+  'ice+arrow':    {name:'冰箭雨',   emoji:'🏹❄️', color:'#9fe6ff', cost:22, cd:2.6, dmg:14, kind:'rain',  count:9, freezeAll:true, desc:'落下一片冰箭'},
+  'slash+fire':   {name:'炎斩',     emoji:'⚔️🔥', color:'#ff7b3d', cost:20, cd:2.0, dmg:24, kind:'wave',  wide:true, speed:700, desc:'一道很宽的火焰剑气'},
+  'slash+ice':    {name:'霜刃',     emoji:'⚔️❄️', color:'#a9ecff', cost:18, cd:2.0, dmg:18, kind:'wave',  speed:760, freezeAll:true, desc:'冻住一整排'},
+  'heal+shield':  {name:'神圣护体', emoji:'💚🛡️', color:'#9dffb0', cost:24, cd:4.0, dmg:0, kind:'bless', heal:30, guard:8, desc:'回血 + 长时间护盾'},
+  'heal+fire':    {name:'烈焰回春', emoji:'💚🔥', color:'#ffa45c', cost:22, cd:3.2, dmg:0, kind:'bless', heal:40, guard:4, desc:'回很多血还带护盾'},
+  'shock+ice':    {name:'冰冻风暴', emoji:'⚡❄️', color:'#8fd0ff', cost:26, cd:3.2, dmg:20, kind:'storm', freezeAll:true, desc:'全场雷暴，全冻住'},
+  'shock+fire':   {name:'爆炎风暴', emoji:'⚡🔥', color:'#ff6b3d', cost:26, cd:3.2, dmg:28, kind:'storm', burnAll:true, desc:'全场雷暴，全烧着'},
+  'punch+slash':  {name:'千手拳',   emoji:'👊⚔️', color:'#ffd23a', cost:20, cd:2.2, dmg:12, kind:'dash', dash:260, multi:4, desc:'冲过去连打好几下'},
+  'arrow+punch':  {name:'连珠拳',   emoji:'🏹👊', color:'#c9d86a', cost:18, cd:2.0, dmg:10, kind:'rain',  count:6, arrow:true, desc:'连射一串小箭'},
+  'shield+fire':  {name:'烈焰盾',   emoji:'🛡️🔥', color:'#ff9b3d', cost:22, cd:3.2, dmg:18, kind:'nova', radius:150, guard:5, burnAll:true, desc:'护盾 + 烧身边的敌人'},
+  'shield+shock': {name:'雷盾',     emoji:'🛡️⚡', color:'#ffe066', cost:22, cd:3.2, dmg:22, kind:'nova', radius:150, guard:5, desc:'护盾 + 电一圈'}
+};
+
+/* 把两个技能名转换成组合技 key（顺序不限） */
+function comboKey(a, b){
+  var ka = a + '+' + b, kb = b + '+' + a;
+  if (COMBOS[ka]) return ka;
+  if (COMBOS[kb]) return kb;
+  return null;
+}
+function comboOf(a, b){
+  var k = comboKey(a, b);
+  return k ? COMBOS[k] : null;
+}
+/* 找到用某张卡能拼出的所有组合（做提示用） */
+function partnersOf(type){
+  var out = [];
+  for (var i = 0; i < SKILL_ORDER.length; i++){
+    var other = SKILL_ORDER[i];
+    if (other === type) continue;
+    var c = comboOf(type, other);
+    if (c) out.push({type: other, combo: c});
+  }
+  return out;
+}
+
+/* ===== 敌人类型 ===== */
+var ENEMIES = {
+  grunt: {emoji:'👾', name:'小兵',   hp:26,  speed:52,  dmg:6,  color:'#7bd6a0', coin:1},
+  runner:{emoji:'🐺', name:'快跑兵', hp:18,  speed:104, dmg:5,  color:'#ffc46b', coin:1},
+  tank:  {emoji:'🐗', name:'大块头', hp:78,  speed:32,  dmg:14, color:'#c98a6b', coin:3},
+  archer:{emoji:'🏹', name:'弓手',   hp:24,  speed:36,  dmg:7,  color:'#b29bff', coin:2, shoot:1.8}
+};
+
+/* ===== 状态 ===== */
+var state = null, mode = 'menu', lastT = 0;
+var keys = {};
+var drag = null;          // {from:index, x, y}
+var hoverCard = -1;
+
+function makeState(){
+  return {
+    hp: 100, maxHp: 100, mana: 80, maxMana: 100,
+    x: 260, y: GROUND, vx: 0, vy: 0, face: 1, onGround: true,
+    shieldT: 0, hurt: 0, dashT: 0, dashSpeed: 0,
+    cards: [ {type:'punch'}, {type:'slash'}, {type:'fire'}, {type:'ice'}, null, null ],
+    cds: {},
+    wave: 0, waveTotal: 4, waveCount: 0, spawnLeft: 0, spawnT: 0,
+    enemies: [], balls: [], fx: [], drops: [],
+    coins: 0, kills: 0, comboCount: 0,
+    time: 0, msg: '', msgT: 0, over: 0, win: false
+  };
+}
+
+function startGame(){
+  state = makeState();
+  mode = 'playing';
+  startWave(1);
+  hideOverlay();
+}
+
+function startWave(n){
+  state.wave = n;
+  var list = [];
+  var basic = 4 + n * 2;
+  for (var i = 0; i < basic; i++) list.push('grunt');
+  for (var r = 0; r < n; r++) list.push('runner');
+  if (n >= 2) for (var t = 0; t < Math.min(3, n - 1); t++) list.push('tank');
+  if (n >= 3) for (var a = 0; a < n - 1; a++) list.push('archer');
+  shuffle(list);
+  state.waveQueue = list;
+  state.spawnLeft = list.length;
+  state.spawnT = 1.0;
+  state.msg = '第 ' + n + ' 波来了！'; state.msgT = 1.8;
+  syncHud();
+}
+
+function shuffle(a){
+  for (var i = a.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+}
+
+function spawnEnemy(type){
+  var d = ENEMIES[type];
+  var fromLeft = Math.random() < 0.5;
+  var hpMul = 1 + (state.wave - 1) * 0.18;
+  state.enemies.push({
+    type: type, x: fromLeft ? -30 : W + 30, y: GROUND,
+    hp: Math.round(d.hp * hpMul), maxHp: Math.round(d.hp * hpMul),
+    speed: d.speed, dmg: d.dmg, color: d.color, emoji: d.emoji,
+    freeze: 0, burn: 0, hurt: 0, atkT: 0, shootT: d.shoot || 0, dir: fromLeft ? 1 : -1,
+    wob: Math.random() * 6
+  });
+}
+
+/* ===== 施放技能 ===== */
+function castCard(idx){
+  if (mode !== 'playing' || state.over) return;
+  var card = state.cards[idx];
+  if (!card) return;
+  var sk = card.skill || SKILLS[card.type];
+  if (!sk) return;
+  var keyName = card.comboKey || card.type;
+  var cd = state.cds[keyName] || 0;
+  if (cd > 0){ flashMsg('冷却中…'); return; }
+  if (state.mana < sk.cost){ flashMsg('蓝不够啦'); return; }
+  state.mana -= sk.cost;
+  state.cds[keyName] = sk.cd;
+  doSkill(sk, card);
+  if (card.comboKey){
+    // 组合技放一次后，两张卡都消耗掉，变回原来的单卡里的一张
+    state.comboCount++;
+    var keep = Math.random() < 0.5 ? card.a : card.b;
+    state.cards[idx] = {type: keep};
+    state.cards[card.otherIdx] = null;
+    flashMsg('组合技！' + sk.name);
+  }
+  syncHud();
+}
+
+function doSkill(sk, card){
+  var ang = state.face > 0 ? 1 : -1;
+  if (sk.kind === 'melee' || sk.kind === 'nova' || sk.kind === 'dash'){
+    if (sk.kind === 'melee'){
+      hitArea(state.x + ang * 30, state.y - 60, sk.reach, 70, sk.dmg, sk);
+      slashFx(state.x + ang * 60, state.y - 60, sk.color);
+    }
+    if (sk.kind === 'nova' || (sk.kind === 'dash' && sk.multi)){
+      hitArea(state.x, state.y - 60, sk.radius || 140, sk.radius || 140, sk.dmg, sk);
+      ringFx(state.x, state.y - 60, sk.radius || 140, sk.color);
+    }
+    if (sk.kind === 'dash'){
+      state.dashT = 0.28; state.dashSpeed = (sk.dash || 300) * ang;
+      if (sk.multi){
+        for (var m = 0; m < sk.multi; m++){
+          setTimeout(function(){}, 0);
+        }
+      }
+      ringFx(state.x, state.y - 60, 90, sk.color);
+    }
+    if (sk.guard) state.shieldT = Math.max(state.shieldT, sk.guard);
+    if (sk.burnAll) burnAllNear(sk.radius || 140);
+    if (sk.freezeAll) freezeAllNear(sk.radius || 140);
+    beep(300, .08, .05);
+  }
+  if (sk.kind === 'ball'){
+    state.balls.push({x: state.x + ang * 40, y: state.y - 62, vx: ang * (sk.speed || 600),
+      dmg: sk.dmg, type: card ? card.type : 'slash', color: sk.color,
+      burn: !!sk.burn, freeze: !!sk.freeze, r: 15, t: 0, emoji: sk.emoji});
+    beep(520, .08, .04);
+  }
+  if (sk.kind === 'volley'){
+    for (var v = 0; v < 3; v++){
+      state.balls.push({x: state.x + ang * 30, y: state.y - 70 + (v - 1) * 18,
+        vx: ang * (sk.speed || 760), dmg: sk.dmg, type:'arrow', color: sk.color, r: 9, t: 0, emoji:'🏹'});
+      state.balls[state.balls.length-1].delay = v * 0.09;
+    }
+    beep(560, .07, .04);
+  }
+  if (sk.kind === 'wave'){
+    state.balls.push({x: state.x + ang * 50, y: state.y - 62, vx: ang * (sk.speed || 700),
+      dmg: sk.dmg, type:'wave', color: sk.color, r: sk.wide ? 46 : 32, t: 0, wide: !!sk.wide,
+      freezeAll: !!sk.freezeAll, emoji:'⚔️'});
+    beep(420, .1, .05);
+  }
+  if (sk.kind === 'heal' || sk.kind === 'bless'){
+    state.hp = Math.min(state.maxHp, state.hp + (sk.heal || 0));
+    if (sk.guard) state.shieldT = Math.max(state.shieldT, sk.guard);
+    for (var h = 0; h < 14; h++) floatText(state.x + (Math.random()-.5)*70, state.y - 40 - Math.random()*80, '+', '#7dff8a');
+    beep(660, .12, .05);
+  }
+  if (sk.kind === 'guard'){
+    state.shieldT = Math.max(state.shieldT, sk.dur || 5);
+    ringFx(state.x, state.y - 60, 70, '#b8c4e0');
+    beep(480, .12, .05);
+  }
+  if (sk.kind === 'field'){
+    // 打中角色前方一排的敌人
+    var n = 0;
+    for (var e = 0; e < state.enemies.length; e++){
+      var en = state.enemies[e];
+      if ((en.x - state.x) * state.face > -20 && Math.abs(en.y - state.y) < 200){
+        hurtEnemy(en, sk.dmg, sk); n++;
+      }
+    }
+    // 闪电柱特效
+    state.fx.push({kind:'bolt', x: state.x + ang * 110, y: state.y - 60, r: sk.radius || 120, life: .35, max:.35, color: sk.color});
+    beep(240, .16, .06);
+  }
+  if (sk.kind === 'rain'){
+    var cnt = sk.count || 8;
+    for (var i2 = 0; i2 < cnt; i2++){
+      var rx = state.x + state.face * (60 + i2 * 55);
+      rx = Math.max(40, Math.min(W - 40, rx));
+      state.fx.push({kind:'drop', x: rx, y: -40 - i2 * 26, dmg: sk.dmg, life: 0.6, max: 0.6,
+        color: sk.color, arrow: !!sk.arrow, freezeAll: !!sk.freezeAll, done:false});
+    }
+    beep(700, .1, .04);
+  }
+  if (sk.kind === 'storm'){
+    for (var e2 = 0; e2 < state.enemies.length; e2++){
+      hurtEnemy(state.enemies[e2], sk.dmg, sk);
+    }
+    for (var b = 0; b < 6; b++){
+      state.fx.push({kind:'bolt', x: Math.random() * W, y: GROUND - 80, r: 60, life: .4, max:.4, color: sk.color});
+    }
+    beep(180, .22, .07);
+  }
+}
+
+function burnAllNear(r){
+  for (var i = 0; i < state.enemies.length; i++){
+    var e = state.enemies[i];
+    if (Math.abs(e.x - state.x) < r && Math.abs(e.y - state.y) < 200) e.burn = Math.max(e.burn, 3);
+  }
+}
+function freezeAllNear(r){
+  for (var i = 0; i < state.enemies.length; i++){
+    var e = state.enemies[i];
+    if (Math.abs(e.x - state.x) < r && Math.abs(e.y - state.y) < 200) e.freeze = Math.max(e.freeze, 2.2);
+  }
+}
+
+function hitArea(x, y, w, h, dmg, sk){
+  var box = {x: x - w / 2, y: y - h / 2, w: w, h: h};
+  for (var i = state.enemies.length - 1; i >= 0; i--){
+    var e = state.enemies[i];
+    if (overlap(box, {x: e.x - 26, y: e.y - 74, w: 52, h: 74})){
+      hurtEnemy(e, dmg, sk);
+      if (sk.burnAll) e.burn = Math.max(e.burn, 3);
+      if (sk.freezeAll) e.freeze = Math.max(e.freeze, 2.2);
+    }
+  }
+}
+
+function overlap(a, b){
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function hurtEnemy(e, dmg, sk){
+  if (e.dead) return;
+  e.hp -= dmg; e.hurt = 0.18;
+  floatText(e.x, e.y - 96, '-' + Math.round(dmg), '#ffe066');
+  for (var i = 0; i < 5; i++){
+    state.fx.push({kind:'spark', x: e.x, y: e.y - 50, vx:(Math.random()-.5)*240, vy:(Math.random()-.5)*240,
+      life:.3, max:.3, color: e.color});
+  }
+  if (e.hp <= 0) killEnemy(e);
+}
+
+function killEnemy(e){
+  if (e.dead) return;
+  e.dead = true;
+  state.kills++;
+  var d = ENEMIES[e.type];
+  var n = d.coin;
+  for (var i = 0; i < n; i++){
+    state.drops.push({x: e.x, y: e.y - 50, vx:(Math.random()-.5)*180, vy:-160 - Math.random()*120, life: 8});
+  }
+  for (var s = 0; s < 10; s++){
+    state.fx.push({kind:'spark', x: e.x, y: e.y - 40, vx:(Math.random()-.5)*340, vy:-Math.random()*300,
+      life:.5, max:.5, color: e.color});
+  }
+  beep(300, .1, .05);
+}
+
+/* ===== 敌人行为 ===== */
+function updateEnemies(dt){
+  for (var i = state.enemies.length - 1; i >= 0; i--){
+    var e = state.enemies[i];
+    if (e.dead){ state.enemies.splice(i, 1); continue; }
+    if (e.hurt > 0) e.hurt -= dt;
+    if (e.freeze > 0){
+      e.freeze -= dt; e.wob += dt;
+      continue;
+    }
+    if (e.burn > 0){
+      e.burn -= dt;
+      e.hp -= 9 * dt;
+      if (Math.random() < 0.35){
+        state.fx.push({kind:'spark', x: e.x + (Math.random()-.5)*30, y: e.y - 50, vx:0, vy:-120,
+          life:.35, max:.35, color:'#ff8a3d'});
+      }
+      if (e.hp <= 0){ killEnemy(e); continue; }
+    }
+    var dist = state.x - e.x;
+    var ad = Math.abs(dist);
+    e.dir = dist > 0 ? 1 : -1;
+    if (ad > 52){
+      e.x += e.dir * e.speed * dt;
+    } else {
+      e.atkT -= dt;
+      if (e.atkT <= 0){
+        e.atkT = 1.0;
+        hurtPlayer(e.dmg);
+      }
+    }
+    if (e.shootT > 0){
+      e.shootT -= dt;
+      if (e.shootT <= 0 && ad > 120){
+        e.shootT = 1.8;
+        state.balls.push({x: e.x + e.dir * 26, y: e.y - 58, vx: e.dir * 300, dmg: e.dmg,
+          color: '#b29bff', r: 9, t: 0, enemy: true, emoji:'🏹'});
+      }
+    }
+    e.wob += dt * 3;
+  }
+}
+
+function hurtPlayer(dmg){
+  if (state.shieldT > 0){
+    state.shieldT = Math.max(0, state.shieldT - 1.2);
+    dmg = Math.round(dmg * 0.2);
+    ringFx(state.x, state.y - 60, 60, '#b8c4e0');
+  }
+  state.hp -= dmg;
+  state.hurt = 0.22;
+  shake = 0.2;
+  floatText(state.x, state.y - 110, '-' + dmg, '#ff7b7b');
+  beep(160, .1, .06);
+  if (state.hp <= 0){ state.hp = 0; gameOver(false); }
+  syncHud();
+}
+
+/* ===== 玩家 ===== */
+function updatePlayer(dt){
+  if (state.over) return;
+  var left = keys.a || keys.left;
+  var right = keys.d || keys.right;
+  var dir = (right ? 1 : 0) - (left ? 1 : 0);
+  if (state.dashT > 0){
+    state.dashT -= dt;
+    state.x += state.dashSpeed * dt;
+    state.dashSpeed *= 0.9;
+  } else if (dir !== 0){
+    state.x += dir * 250 * dt;
+    state.face = dir;
+  }
+  if ((keys.jump || keys.w) && state.onGround){
+    state.vy = -780; state.onGround = false;
+  }
+  state.y += state.vy * dt;
+  if (!state.onGround){
+    state.vy += GRAV * dt;
+    if (state.y >= GROUND){ state.y = GROUND; state.vy = 0; state.onGround = true; }
+  }
+  state.x = Math.max(MINX, Math.min(MAXX, state.x));
+  if (state.hurt > 0) state.hurt -= dt;
+  if (state.shieldT > 0) state.shieldT = Math.max(0, state.shieldT - dt);
+  // 回蓝
+  state.mana = Math.min(state.maxMana, state.mana + 9 * dt);
+  // 冷却
+  for (var k in state.cds){
+    if (state.cds[k] > 0) state.cds[k] = Math.max(0, state.cds[k] - dt);
+  }
+  // 捡钱
+  for (var i = state.drops.length - 1; i >= 0; i--){
+    var d = state.drops[i];
+    var dx = state.x - d.x, dy = (state.y - 40) - d.y;
+    var dd = Math.sqrt(dx*dx + dy*dy);
+    if (dd < 90){
+      d.x += dx / dd * 420 * dt; d.y += dy / dd * 420 * dt;
+    } else {
+      d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 600 * dt; d.vx *= 0.96;
+      if (d.y > GROUND - 10){ d.y = GROUND - 10; d.vy *= -0.4; d.vx *= 0.8; }
+    }
+    d.life -= dt;
+    if (dd < 34){
+      state.coins += 1; state.drops.splice(i, 1); syncHud(); beep(880, .05, .03);
+    } else if (d.life <= 0) state.drops.splice(i, 1);
+  }
+}
+
+function updateBalls(dt){
+  for (var i = state.balls.length - 1; i >= 0; i--){
+    var b = state.balls[i];
+    if (b.delay > 0){ b.delay -= dt; continue; }
+    b.x += b.vx * dt; b.t += dt;
+    if (b.enemy){
+      if (Math.abs(b.x - state.x) < 34 && Math.abs(b.y - (state.y - 50)) < 50){
+        hurtPlayer(b.dmg); state.balls.splice(i, 1); continue;
+      }
+    } else {
+      var hitOne = false;
+      for (var e = 0; e < state.enemies.length; e++){
+        var en = state.enemies[e];
+        if (en.dead || en.freeze > 0 && false) continue;
+        if (Math.abs(b.x - en.x) < 32 + b.r && Math.abs(b.y - (en.y - 50)) < 46){
+          hurtEnemy(en, b.dmg, b);
+          if (b.burn) en.burn = Math.max(en.burn, 3);
+          if (b.freeze) en.freeze = Math.max(en.freeze, 2.2);
+          if (b.freezeAll){
+            for (var f = 0; f < state.enemies.length; f++){
+              if (Math.abs(state.enemies[f].x - b.x) < 120) state.enemies[f].freeze = Math.max(state.enemies[f].freeze, 2);
+            }
+          }
+          if (b.wide){
+            for (var g = 0; g < state.enemies.length; g++){
+              var en2 = state.enemies[g];
+              if (en2 !== en && Math.abs(en2.x - b.x) < 90 && !en2.dead) hurtEnemy(en2, Math.round(b.dmg*0.5), b);
+            }
+          }
+          hitOne = true; break;
+        }
+      }
+      if (hitOne){ state.balls.splice(i, 1); continue; }
+    }
+    if (b.x < -60 || b.x > W + 60 || b.t > 3) state.balls.splice(i, 1);
+  }
+}
+
+function updateFx(dt){
+  for (var i = state.fx.length - 1; i >= 0; i--){
+    var f = state.fx[i];
+    f.life -= dt;
+    if (f.kind === 'spark'){ f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 600 * dt; }
+    if (f.kind === 'drop'){
+      f.y += 1300 * dt;
+      if (!f.done && f.y > GROUND - 20){
+        f.done = true;
+        hitArea(f.x, GROUND - 40, 60, 90, f.dmg, {freezeAll: f.freezeAll});
+        ringFx(f.x, GROUND - 20, 50, f.color);
+      }
+    }
+    if (f.life <= 0) state.fx.splice(i, 1);
+  }
+}
+
+/* ===== 声音 ===== */
+var AC = null;
+function beep(freq, dur, vol){
+  try{
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.value = vol || .05;
+    o.connect(g); g.connect(AC.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.stop(AC.currentTime + dur);
+  }catch(e){}
+}
+
+/* ===== 特效小工具 ===== */
+var shake = 0;
+function floatText(x, y, txt, col){
+  state.fx.push({kind:'float', x:x, y:y, txt: String(txt), color: col, life:.7, max:.7, vy:-70});
+}
+function ringFx(x, y, r, col){ state.fx.push({kind:'ring', x:x, y:y, r:r, color: col, life:.35, max:.35}); }
+function slashFx(x, y, col){ state.fx.push({kind:'slash', x:x, y:y, color: col, life:.25, max:.25}); }
+function flashMsg(t){ state.msg = t; state.msgT = 1.2; }
+
+/* ===== 绘制 ===== */
+function drawWorld(){
+  // 背景
+  var g = ctx.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, '#241d44'); g.addColorStop(.55, '#3a2f66'); g.addColorStop(1, '#5a4b8c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND + 20);
+  // 星星
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  for (var s = 0; s < 60; s++){
+    var sx = (s * 137) % W, sy = (s * 71) % 300;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  // 月亮
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(W - 140, 90, 42, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#241d44';
+  ctx.beginPath(); ctx.arc(W - 158, 78, 36, 0, Math.PI*2); ctx.fill();
+  // 远山
+  ctx.fillStyle = '#2d2552';
+  ctx.beginPath(); ctx.moveTo(0, GROUND);
+  for (var m = 0; m <= W; m += 120){
+    ctx.lineTo(m + 60, GROUND - 110 - ((m * 7) % 70));
+    ctx.lineTo(m + 120, GROUND);
+  }
+  ctx.lineTo(W, GROUND); ctx.closePath(); ctx.fill();
+  // 地面
+  var gg = ctx.createLinearGradient(0, GROUND, 0, H);
+  gg.addColorStop(0, '#3b2f5c'); gg.addColorStop(1, '#201a38');
+  ctx.fillStyle = gg; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 2;
+  for (var lx = 0; lx < W; lx += 54){
+    ctx.beginPath(); ctx.moveTo(lx, GROUND); ctx.lineTo(lx - 26, H); ctx.stroke();
+  }
+}
+
+function drawHero(){
+  var p = state;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // 影子
+  ctx.globalAlpha = .3; ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(0, 2, 28, 8, 0, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = 1;
+  if (p.hurt > 0) ctx.globalAlpha = .75;
+
+  // 护盾
+  if (p.shieldT > 0){
+    ctx.save();
+    ctx.globalAlpha = .35 + Math.sin(p.time * 10) * .1;
+    ctx.strokeStyle = '#b8c4e0'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(0, -56, 56, 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+  // 腿
+  ctx.strokeStyle = '#3a5f9e'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+  var step = Math.sin(p.time * 12) * (Math.abs(p.vx) > 10 ? 10 : 3);
+  ctx.beginPath(); ctx.moveTo(-6, -44); ctx.lineTo(-12 + step, -2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, -44); ctx.lineTo(12 - step, -2); ctx.stroke();
+  // 身体
+  ctx.fillStyle = '#4f86e8';
+  roundRect(-19, -96, 38, 54, 12); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.2)';
+  roundRect(-19, -96, 38, 16, 9); ctx.fill();
+  // 披风
+  ctx.fillStyle = '#e8443a';
+  ctx.beginPath();
+  ctx.moveTo(-p.face * 14, -94);
+  ctx.lineTo(-p.face * 36 * 1, -20 + Math.sin(p.time*4)*3);
+  ctx.lineTo(-p.face * 4, -30);
+  ctx.closePath(); ctx.fill();
+  // 手臂
+  ctx.strokeStyle = '#4f86e8'; ctx.lineWidth = 10;
+  var ax = p.face * 26;
+  ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(ax, -58); ctx.stroke();
+  ctx.fillStyle = '#ffe0b8';
+  ctx.beginPath(); ctx.arc(ax, -58, 8, 0, Math.PI*2); ctx.fill();
+  // 头
+  ctx.fillStyle = '#ffe0b8';
+  ctx.beginPath(); ctx.arc(0, -112, 20, 0, Math.PI*2); ctx.fill();
+  // 头盔
+  ctx.fillStyle = '#c9d2e8';
+  ctx.beginPath(); ctx.arc(0, -114, 21, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#ffd23a';
+  ctx.fillRect(-2, -140, 4, 12);
+  // 眼睛
+  ctx.fillStyle = '#22314f';
+  ctx.beginPath(); ctx.arc(p.face * 7 - 3, -114, 3, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.face * 7 + 6, -114, 3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawEnemies(){
+  for (var i = 0; i < state.enemies.length; i++){
+    var e = state.enemies[i];
+    ctx.save();
+    ctx.translate(e.x, e.y + Math.sin(e.wob) * 2);
+    ctx.globalAlpha = .3; ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(0, 2, 22, 7, 0, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = e.hurt > 0 ? .6 : 1;
+    if (e.freeze > 0){
+      ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = '#9fe6ff';
+      roundRect(-26, -80, 52, 80, 14); ctx.fill(); ctx.restore();
+    }
+    if (e.burn > 0){
+      ctx.save(); ctx.globalAlpha = .5; ctx.fillStyle = '#ff7b3d';
+      ctx.beginPath(); ctx.arc(0, -50 + Math.sin(e.wob*4)*3, 26, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+    // 身体
+    ctx.fillStyle = e.hurt > 0 ? '#ffffff' : e.color;
+    roundRect(-20, -62, 40, 62, 14); ctx.fill();
+    // 眼睛
+    ctx.fillStyle = '#1d1830';
+    ctx.beginPath(); ctx.arc(-7, -46, 4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -46, 4, 0, Math.PI*2); ctx.fill();
+    // 图标
+    ctx.font = '20px ' + EMOJI; ctx.textAlign = 'center';
+    ctx.fillText(e.emoji, 0, -6);
+    ctx.restore();
+    // 血条
+    var bw = 46, bx = e.x - bw/2, by = e.y - 84;
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(bx, by, bw, 6);
+    ctx.fillStyle = e.hp / e.maxHp > .4 ? '#7dff8a' : '#ff7b7b';
+    ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 6);
+  }
+}
+
+function drawBalls(){
+  for (var i = 0; i < state.balls.length; i++){
+    var b = state.balls[i];
+    if (b.delay > 0) continue;
+    ctx.save();
+    if (b.enemy){
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fill();
+    } else {
+      ctx.globalAlpha = .5;
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 1.5, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fill();
+      ctx.font = '16px ' + EMOJI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.emoji || '', b.x, b.y);
+    }
+    ctx.restore();
+  }
+}
+
+function drawFx(){
+  for (var i = 0; i < state.fx.length; i++){
+    var f = state.fx[i];
+    var a = Math.max(0, f.life / f.max);
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (f.kind === 'spark'){
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 3.5, 0, Math.PI*2); ctx.fill();
+    } else if (f.kind === 'float'){
+      ctx.font = '900 20px "PingFang SC","Microsoft YaHei",sans-serif';
+      ctx.textAlign = 'center'; ctx.fillStyle = f.color;
+      ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 4;
+      ctx.strokeText(f.txt, f.x, f.y + (f.max - f.life) * f.vy * -1 * -1);
+      ctx.fillText(f.txt, f.x, f.y + (f.max - f.life) * -70);
+    } else if (f.kind === 'ring'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 - a * 0.6), 0, Math.PI*2); ctx.stroke();
+    } else if (f.kind === 'slash'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 10; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 60 * (1 - a*.3), -0.9, 0.9); ctx.stroke();
+    } else if (f.kind === 'bolt'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y - 220);
+      for (var z = 1; z <= 6; z++){
+        ctx.lineTo(f.x + (Math.random()-.5) * 40, f.y - 220 + z * 36);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = a * .5;
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(f.x, f.y + 60, f.r * (1-a), 0, Math.PI*2); ctx.fill();
+    } else if (f.kind === 'drop'){
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 12, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawDrops(){
+  for (var i = 0; i < state.drops.length; i++){
+    var d = state.drops[i];
+    ctx.save();
+    ctx.globalAlpha = d.life < 1 ? d.life : 1;
+    ctx.fillStyle = '#ffd23a';
+    ctx.beginPath(); ctx.arc(d.x, d.y, 8, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#b58d0c';
+    ctx.font = '900 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('$', d.x, d.y + 1);
+    ctx.restore();
+  }
+}
+
+/* ===== 技能卡绘制 ===== */
+function cardRect(i){
+  return {x: CARD_X0 + i * (CARD_W + CARD_GAP), y: CARD_Y, w: CARD_W, h: CARD_H};
+}
+
+function drawCard(i){
+  var r = cardRect(i);
+  var card = state.cards[i];
+  if (!card){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
+    roundRect(r.x, r.y, r.w, r.h, 14); ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  var sk = card.skill || SKILLS[card.type];
+  if (!sk) return;
+  var keyName = card.comboKey || card.type;
+  var cd = state.cds[keyName] || 0;
+  var ready = cd <= 0 && state.mana >= sk.cost;
+  var isHover = (hoverCard === i && drag && drag.from !== i);
+
+  ctx.save();
+  if (isHover){ ctx.translate(0, -6); }
+  // 底卡
+  var bg = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+  bg.addColorStop(0, card.comboKey ? '#4a2f7a' : '#2d2748');
+  bg.addColorStop(1, card.comboKey ? '#2a1a4a' : '#1d1934');
+  ctx.fillStyle = bg;
+  roundRect(r.x, r.y, r.w, r.h, 14); ctx.fill();
+  ctx.strokeStyle = isHover ? '#ffd23a' : (card.comboKey ? '#c77dff' : '#4b4277');
+  ctx.lineWidth = isHover ? 5 : 3;
+  roundRect(r.x, r.y, r.w, r.h, 14); ctx.stroke();
+
+  // 图标
+  ctx.font = '26px ' + EMOJI; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(sk.emoji, r.x + 10, r.y + 26);
+
+  // 名字
+  ctx.fillStyle = card.comboKey ? '#e0b8ff' : '#ffffff';
+  ctx.font = '900 16px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(sk.name, r.x + 46, r.y + 25);
+
+  // 花费
+  ctx.font = '900 12px "PingFang SC",sans-serif';
+  ctx.fillStyle = state.mana >= sk.cost ? '#8fd4ff' : '#ff7b7b';
+  ctx.textAlign = 'left';
+  ctx.fillText('🔵' + sk.cost, r.x + 10, r.y + 52);
+
+  // 说明
+  ctx.fillStyle = card.comboKey ? '#c8a8e8' : '#9a93c0';
+  ctx.font = '700 10px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText(sk.desc || '', r.x + 10, r.y + 70);
+
+  // 数字键
+  ctx.fillStyle = 'rgba(255,255,255,.4)';
+  ctx.font = '900 11px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText(String(i + 1), r.x + r.w - 10, r.y + 14);
+
+  // 冷却遮罩
+  if (cd > 0){
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    var frac = Math.min(1, cd / Math.max(0.01, sk.cd));
+    roundRect(r.x, r.y + r.h * (1 - frac), r.w, r.h * frac, 14); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 20px sans-serif';
+    ctx.textAlign = 'center'; ctx.fillText(cd.toFixed(1), r.x + r.w/2, r.y + r.h/2);
+  } else if (!ready){
+    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    roundRect(r.x, r.y, r.w, r.h, 14); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCards(){
+  // 底板
+  ctx.fillStyle = 'rgba(10,8,24,.55)';
+  ctx.fillRect(0, CARD_Y - 14, W, H - CARD_Y + 14);
+  for (var i = 0; i < SLOTS; i++) drawCard(i);
+
+  // 拖拽中的卡片跟随手指
+  if (drag){
+    var card = state.cards[drag.from];
+    if (card){
+      var sk = card.skill || SKILLS[card.type];
+      ctx.save();
+      ctx.globalAlpha = .92;
+      ctx.translate(drag.x - CARD_W/2, drag.y - CARD_H/2);
+      ctx.fillStyle = '#3a3160';
+      roundRect(0, 0, CARD_W, CARD_H, 14); ctx.fill();
+      ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
+      roundRect(0, 0, CARD_W, CARD_H, 14); ctx.stroke();
+      ctx.font = '26px ' + EMOJI; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(sk.emoji, 10, 26);
+      ctx.fillStyle = '#fff'; ctx.font = '900 16px "PingFang SC",sans-serif';
+      ctx.fillText(sk.name, 46, 25);
+      ctx.restore();
+    }
+    // 悬停的目标卡显示会合出什么
+    if (hoverCard >= 0 && hoverCard !== drag.from){
+      var t = cardRect(hoverCard);
+      ctx.save();
+      ctx.strokeStyle = '#c77dff'; ctx.lineWidth = 5;
+      roundRect(t.x, t.y - 6, t.w, t.h, 14); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 顶部消息
+  if (state.msgT > 0){
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.msgT);
+    ctx.font = '900 22px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    roundRect(W/2 - 150, 90, 300, 44, 14); ctx.fill();
+    ctx.fillStyle = '#ffd23a';
+    ctx.fillText(state.msg, W/2, 119);
+    ctx.restore();
+  }
+}
+
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shake > 0){
+    ctx.translate((Math.random()-.5) * 10 * shake, (Math.random()-.5) * 10 * shake);
+  }
+  drawWorld();
+  drawDrops();
+  drawEnemies();
+  drawHero();
+  drawBalls();
+  drawFx();
+  ctx.restore();
+  drawCards();
+}
+
+/* ===== 界面 ===== */
+var hpTxt = doc.getElementById('hpTxt'), manaTxt = doc.getElementById('manaTxt');
+var hpBar = doc.getElementById('hpBar'), manaBar = doc.getElementById('manaBar');
+var waveTxt = doc.getElementById('waveTxt'), coinTxt = doc.getElementById('coinTxt');
+var ov = doc.getElementById('ov'), ovCard = doc.getElementById('ovCard');
+
+function syncHud(){
+  if (!state) return;
+  hpTxt.textContent = Math.max(0, Math.round(state.hp));
+  manaTxt.textContent = Math.round(state.mana);
+  hpBar.style.width = Math.max(0, state.hp / state.maxHp * 100) + '%';
+  manaBar.style.width = state.mana / state.maxMana * 100 + '%';
+  waveTxt.textContent = state.wave;
+  coinTxt.textContent = state.coins;
+}
+
+function hideOverlay(){ ov.classList.add('hide'); }
+
+function showMenu(){
+  mode = 'menu';
+  ov.classList.remove('hide');
+  ovCard.innerHTML =
+    '<h1>🃏 技能卡大战</h1>' +
+    '<p>一个人打一波一波的小兵，下面一排是技能卡。</p>' +
+    '<div class="tips">' +
+      '<b>拖卡合成</b>：按住一张卡，拖到另一张卡上松手 → 合出组合技，威力更大！<br>' +
+      '<b>放技能</b>：点一下卡，或者按数字键 1~6 放大招。<br>' +
+      '<b>走位</b>：A / D 或 ← → 走，W 或 ↑ 跳。<br>' +
+      '打小兵会掉金币 🪙，技能要花蓝 🔵，蓝会自己慢慢回。' +
+    '</div>' +
+    '<p>比如 <b>👊猛拳</b> 拖到 <b>🔥火球</b> 上 = <b>火焰拳</b>！</p>' +
+    '<button class="btn" id="startBtn">开始打</button>';
+  doc.getElementById('startBtn').onclick = startGame;
+}
+
+function gameOver(win){
+  if (state.over) return;
+  state.over = 1;
+  state.win = win;
+  mode = 'over';
+  ov.classList.remove('hide');
+  var title = win ? '🎉 全部通关！' : '😵 被打倒了';
+  ovCard.innerHTML = '<h1>' + title + '</h1>' +
+    '<h2>第 ' + state.wave + ' 波 · 打倒 ' + state.kills + ' 个小兵 · 用出 ' + state.comboCount + ' 次组合技</h2>' +
+    '<p>金币 🪙 ' + state.coins + '</p>' +
+    '<button class="btn" id="againBtn">再来一次</button>';
+  doc.getElementById('againBtn').onclick = startGame;
+}
+
+/* ===== 输入：鼠标/触摸拖卡 ===== */
+function toCanvas(ev){
+  var r = cv.getBoundingClientRect();
+  return {x: (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H};
+}
+
+function cardAt(x, y){
+  for (var i = 0; i < SLOTS; i++){
+    var r = cardRect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y - 10 && y <= r.y + r.h + 10) return i;
+  }
+  return -1;
+}
+
+cv.addEventListener('pointerdown', function(ev){
+  ev.preventDefault();
+  if (mode !== 'playing') return;
+  var p = toCanvas(ev);
+  var idx = cardAt(p.x, p.y);
+  if (idx < 0) return;
+  if (!state.cards[idx]) return;
+  drag = {from: idx, x: p.x, y: p.y, moved: false, sx: p.x, sy: p.y};
+  hoverCard = -1;
+});
+
+cv.addEventListener('pointermove', function(ev){
+  if (!drag) return;
+  ev.preventDefault();
+  var p = toCanvas(ev);
+  drag.x = p.x; drag.y = p.y;
+  if (Math.abs(p.x - drag.sx) > 8 || Math.abs(p.y - drag.sy) > 8) drag.moved = true;
+  var over = cardAt(p.x, p.y);
+  hoverCard = (over >= 0 && over !== drag.from) ? over : -1;
+});
+
+function endDrag(ev){
+  if (!drag) return;
+  var p = ev ? toCanvas(ev) : {x: drag.x, y: drag.y};
+  var over = cardAt(p.x, p.y);
+  if (drag.moved && over >= 0 && over !== drag.from){
+    mergeCards(drag.from, over);
+  } else if (!drag.moved){
+    // 没拖动 = 点一下，放大招
+    castCard(drag.from);
+  }
+  drag = null; hoverCard = -1;
+}
+cv.addEventListener('pointerup', function(ev){ ev.preventDefault(); endDrag(ev); });
+// 手指或鼠标在画布外面松开时，也要正常结束拖拽
+doc.addEventListener('pointerup', function(ev){ if (drag) endDrag(ev); });
+doc.addEventListener('pointercancel', function(){ drag = null; hoverCard = -1; });
+cv.addEventListener('pointercancel', function(){ drag = null; hoverCard = -1; });
+cv.addEventListener('touchstart', function(ev){ ev.preventDefault(); }, {passive:false});
+
+function mergeCards(from, to){
+  var a = state.cards[from], b = state.cards[to];
+  if (!a || !b) return;
+  var at = a.comboKey ? (a.a || a.type) : a.type;
+  var bt = b.comboKey ? (b.a || b.type) : b.type;
+  var combo = comboOf(at, bt);
+  if (!combo){
+    flashMsg('这两张合不了…');
+    beep(120, .12, .05);
+    return;
+  }
+  // 合成：被拖到的卡变成组合技，拖出去的那张卡空出来
+  state.cards[to] = {type: at, skill: combo, comboKey: comboKey(at, bt), a: at, b: bt, otherIdx: from};
+  state.cards[from] = null;
+  flashMsg('合成 ' + combo.name + '！');
+  ringFx(cardRect(to).x + CARD_W/2, cardRect(to).y + CARD_H/2, 80, '#c77dff');
+  beep(760, .14, .05);
+  syncHud();
+}
+
+/* 键盘 */
+doc.addEventListener('keydown', function(e){
+  var k = e.key.toLowerCase();
+  if (['a','d','w','arrowleft','arrowright','arrowup',' '].indexOf(k) >= 0){
+    keys[k === ' ' ? 'jump' : k] = true;
+    if (k === ' ') e.preventDefault();
+  }
+  if (k === 'arrowleft') keys.left = true;
+  if (k === 'arrowright') keys.right = true;
+  if (k === 'arrowup') keys.jump = true;
+  if (k === 'a') keys.a = true;
+  if (k === 'd') keys.d = true;
+  if (k === 'w') keys.w = true;
+  var n = parseInt(k, 10);
+  if (n >= 1 && n <= SLOTS){ castCard(n - 1); e.preventDefault(); }
+  if ((k === 'enter' || k === ' ') && mode !== 'playing'){
+    var b = doc.getElementById('startBtn') || doc.getElementById('againBtn');
+    if (b && b.onclick) b.onclick();
+  }
+});
+doc.addEventListener('keyup', function(e){
+  var k = e.key.toLowerCase();
+  if (k === 'arrowleft') keys.left = false;
+  if (k === 'arrowright') keys.right = false;
+  if (k === 'arrowup') keys.jump = false;
+  if (k === 'a') keys.a = false;
+  if (k === 'd') keys.d = false;
+  if (k === 'w') keys.w = false;
+  keys[k] = false;
+});
+
+/* ===== 主循环 ===== */
+function update(dt){
+  if (mode !== 'playing' || !state) return;
+  state.time += dt;
+  if (state.msgT > 0) state.msgT -= dt;
+  if (shake > 0) shake -= dt;
+  if (state.over) return;
+
+  updatePlayer(dt);
+  updateEnemies(dt);
+  updateBalls(dt);
+  updateFx(dt);
+
+  // 刷怪
+  if (state.spawnLeft > 0){
+    state.spawnT -= dt;
+    if (state.spawnT <= 0){
+      var t = state.waveQueue.shift();
+      if (t) spawnEnemy(t);
+      state.spawnLeft--;
+      state.spawnT = Math.max(0.28, 0.85 - state.wave * 0.06);
+    }
+  } else if (state.enemies.length === 0){
+    // 过关
+    if (state.wave >= state.waveTotal){
+      gameOver(true);
+    } else {
+      state.hp = Math.min(state.maxHp, state.hp + 20);
+      state.mana = state.maxMana;
+      startWave(state.wave + 1);
+    }
+  }
+  syncHud();
+}
+
+function loop(now){
+  if (!lastT) lastT = now;
+  var dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  update(dt);
+  if (state) draw();
+  requestAnimationFrame(loop);
+}
+
+/* ===== 测试钩子 ===== */
+window.__game = function(){ return state; };
+window.__mode = function(){ return mode; };
+window.__step = function(secs){
+  var st = 1/60, n = Math.round((secs || 1) * 60);
+  for (var i = 0; i < n; i++) update(st);
+  return JSON.stringify({mode: mode, hp: Math.round(state.hp), mana: Math.round(state.mana),
+    wave: state.wave, enemies: state.enemies.length, kills: state.kills,
+    coins: state.coins, combos: state.comboCount, cards: state.cards.map(function(c){ return c ? (c.comboKey || c.type) : null; })});
+};
+window.__merge = function(from, to){ mergeCards(from, to); return window.__step(0); };
+window.__cast = function(i){ castCard(i); return window.__step(0); };
+window.__setCard = function(i, t){ state.cards[i] = t ? {type:t} : null; };
+window.__comboOf = function(a, b){ var c = comboOf(a, b); return c ? c.name : null; };
+window.__comboList = function(){ return Object.keys(COMBOS); };
+window.__spawn = function(t){ spawnEnemy(t); };
+
+showMenu();
+draw && state === null;
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
