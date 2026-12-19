@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang='zh-CN'>
+<head>
+<meta charset='utf-8'/>
+<meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'/>
+<title>划车对顶</title>
+<style>
+html, body { margin:0; padding:0; height:100%; background:#0f172a; overflow:hidden; }
+#wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+canvas { display:block; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+</style>
+</head>
+<body>
+<div id='wrap'><canvas id='cv'></canvas></div>
+<script>
+/*
+《划车对顶》 v4 · 球球车 · 电脑版 · 单文件 · 无外部依赖 · canvas 自绘
+新玩法（v4 球球车）：
+- 笔画当车轮廓：沿轮廓铺一串小球球（半径 8~12px）当车壳「甲」，有明暗高光，像珠子串成的车壳
+- 车里坐着小人驾驶员：球是外层「甲」，人是内层「核」，轮子照样自动补
+- 每颗球 25 血；对顶时力小的一方先掉球：被撞掉的球往下掉到地上消失，每掉一球本体扣 2.5% 耐久
+- 球全被顶光 → 车壳露出「破洞」，之后伤害直接打车里的小人（×1.5）
+- 谁先把对方小人血量打到 0 谁赢（reason=driver）；20 秒时间到按剩余小人血量判（再平按耐久）
+- 旧「耐久归零破车」已去掉：现在球最多扣本体 65% 耐久，耐久不会先归零
+操控不变：多笔画 / 停手自动收线 / 车宽 180~320 / → 冲撞加力 ← 后退拉开
+数值一览：
+- 总笔长 L 决定：耐久 maxHp=clamp(50+L×0.45, 70, 300)；速度=clamp(260−L×0.25, 90, 245)；质量 s×s, s=clamp(0.7+L/500,0.7,2)
+- 车宽 targetW=clamp(180+(L−120)×0.18, 180, 320)
+- 对顶每秒：双方基础各掉 11/秒；推力小的一方额外掉 min(30, |ΔF|×0.12)；有球时伤害先打球 ×5，破洞后打小人 ×1.5
+- 冲撞：对顶时我方推力 +40%（ BOOST_K=0.4 ）
+- AI：随机形状，总长 130~280，比玩家上限略弱
+- 25 秒不画 → 自动帮画一辆小车；总长 < 60 不算画好
+*/
+var DOC = window.document;
+var cv = DOC.getElementById('cv');
+var ctx = cv.getContext('2d');
+
+var MOBILE = false;
+var W = 960, H = 540;
+var GROUND = H - 84;
+var MID = W / 2;
+var MIN_TOTAL = 60;      // 至少画这么长才算画好
+var IDLE_DONE = 1.6;     // 停手这么久自动收线
+var TIMEOUT = 20;
+var GRIND = 11;
+var EXTRA_K = 0.12, EXTRA_MAX = 30;
+var PUSH_K = 4;
+var BOOST_K = 0.4;
+// v4 球球车：小球是车壳「甲」，小人是「核」
+var BALL_HP = 25;         // 每颗小球血量（规格 20~30）
+var BALL_K = 7;           // 有球时伤害先打到球上，倍率
+var BALL_BODY_K = 0.025;  // 每掉一球，本体扣 maxHp 的 2.5%
+var PERSON_HP = 100;      // 小人血量：归零就输
+var PERSON_K = 2;         // 破洞后伤害打到小人，倍率
+var BALL_CAP = 26;        // 每车球数上限
+var BALL_MIN = 10;        // 每车球数下限
+var INTRO_T = 4.4;      // 开局 3-2-1 冲倒计时（秒）：期间双方冻结、零伤害、battleT 不推进
+var introT = 0;
+
+var phase = 'draw';
+var cars = [];
+var strokes = [], curStroke = null, idleT = 0, lowHint = false;
+var playerDone = false, aiDrawn = false;
+var aiDrawTimer = 0, autoDrawTimer = 25, readyT = 0, battleT = 0, overT = 0;
+var result = null;
+var parts = [], floats = [], fallBalls = [], person = null, shake = 0;
+var keys = { fwd: false, back: false };
+var keyFwd = false, keyBack = false;
+var btnHold = {};
+var BTN_DONE = MOBILE ? { x: W/2-160, y: H-78, w: 320, h: 58 } : { x: W/2-130, y: H-66, w: 260, h: 48 };
+var BTN_BACK = MOBILE ? { x: 20, y: H-112, w: 150, h: 92 } : { x: 26, y: H-102, w: 128, h: 74 };
+var BTN_FWD  = MOBILE ? { x: W-170, y: H-112, w: 150, h: 92 } : { x: W-154, y: H-102, w: 128, h: 74 };
+var BTN = { x: W/2-120, y: H/2+70, w: 240, h: 58 };
+
+function totalLen() {
+  var t = 0;
+  for (var i = 0; i < strokes.length; i++) t += strokes[i].len;
+  if (curStroke) t += curStroke.len;
+  return t;
+}
+function pathLen(pts) {
+  var l = 0;
+  for (var i = 1; i < pts.length; i++) l += Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+  return l;
+}
+function statFromLen(len) {
+  len = Math.max(0, len);
+  var s = Math.min(2.0, Math.max(0.7, 0.7 + len / 500));
+  return {
+    s: s,
+    maxHp: Math.min(300, Math.max(70, Math.round(50 + len * 0.45)) ),
+    speed: Math.min(245, Math.max(90, 260 - len * 0.25))
+  };
+}
+function targetW(len) { return Math.min(320, Math.max(180, 180 + (len - 120) * 0.18)); }
+
+function circleStroke(r) {
+  var pts = [], k = 18;
+  for (var i = 0; i <= k; i++) {
+    var a = i / k * 6.283;
+    pts.push({ x: Math.cos(a) * r, y: -40 + Math.sin(a) * r * 0.55 });
+  }
+  return [{ pts: pts, len: pathLen(pts) }];
+}
+function aiStrokes(len) {
+  var out = [], b, i2;
+  var n = Math.random() < 0.5 ? 1 : 2;
+  for (b = 0; b < n; b++) {
+    var cx = (Math.random() - 0.5) * 140;
+    var cy = -46 - Math.random() * 46;
+    var rx = 66 + Math.random() * 74, ry = 30 + Math.random() * 38;
+    var k = 9 + Math.floor(Math.random() * 5);
+    var pts = [];
+    for (i2 = 0; i2 <= k; i2++) {
+      var a = i2 / k * 6.283;
+      var jr = 0.72 + Math.random() * 0.55;
+      pts.push({ x: cx + Math.cos(a) * rx * jr, y: cy + Math.sin(a) * ry * jr });
+    }
+    out.push({ pts: pts, len: pathLen(pts) });
+  }
+  var L = 0;
+  for (b = 0; b < out.length; b++) L += out[b].len;
+  if (L > 1) {
+    var f = len / L;
+    for (b = 0; b < out.length; b++) {
+      for (i2 = 0; i2 < out[b].pts.length; i2++) { out[b].pts[i2].x *= f; out[b].pts[i2].y *= f; }
+      out[b].len *= f;
+    }
+  }
+  return out;
+}
+function buildCar(side, rawStrokes, len) {
+  var minX = 1e9, maxX = -1e9, maxY = -1e9;
+  var i, j, p;
+  for (i = 0; i < rawStrokes.length; i++)
+    for (j = 0; j < rawStrokes[i].pts.length; j++) {
+      p = rawStrokes[i].pts[j];
+      if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+      if (p.y > maxY) maxY = p.y;
+    }
+  var bw = Math.max(24, maxX - minX);
+  var tw = targetW(len);
+  var sc = tw / bw;
+  var shape = [], hMax = 0;
+  for (i = 0; i < rawStrokes.length; i++) {
+    var pts = [];
+    for (j = 0; j < rawStrokes[i].pts.length; j++) {
+      p = rawStrokes[i].pts[j];
+      var q = { x: (p.x - (minX + maxX) / 2) * sc, y: (p.y - maxY) * sc };
+      pts.push(q);
+      if (-q.y > hMax) hMax = -q.y;
+    }
+    shape.push({ pts: pts });
+  }
+  var st = statFromLen(len);
+  var h = Math.max(56, Math.min(240, hMax));
+  var car = {
+    side: side,
+    x: side === 'me' ? 170 : W - 170,
+    w: tw, h: h, s: st.s,
+    speed: st.speed, maxHp: st.maxHp, hp: st.maxHp,
+    mass: st.s * st.s,
+    shape: shape,
+    balls: makeBalls(shape, h, side),
+    personHp: PERSON_HP, personMax: PERSON_HP,
+    holeShown: false,
+    wheel: 0, dead: false, hasDriver: true
+  };
+  car.ballsTotal = car.balls.length;
+  return car;
+}
+function makeCar(side, len) { return buildCar(side, aiStrokes(len), len); }
+function getCar(side) {
+  for (var i = 0; i < cars.length; i++) if (cars[i].side === side && !cars[i].dead) return cars[i];
+  return null;
+}
+function addFloat(x, y, text, color) { floats.push({ x: x, y: y, text: text, color: color, t: 1.6 }); }
+
+// 沿笔迹轮廓铺小球球：间距≈球直径，每车 10~26 颗；迎敌面的球先掉（me 朝右 / ai 朝左）
+function makeBalls(shape, h, side) {
+  var r = Math.max(8, Math.min(12, h * 0.09));
+  var Ls = 0, i, j;
+  for (i = 0; i < shape.length; i++) Ls += pathLen(shape[i].pts);
+  if (Ls < 1) return [];
+  var spacing = Math.min(Math.max(r * 2.05, Ls / BALL_CAP), Ls / BALL_MIN);
+  var balls = [];
+  for (i = 0; i < shape.length; i++) {
+    var pts = shape[i].pts;
+    if (pts.length < 2) continue;
+    var acc = spacing * 0.5;
+    for (j = 1; j < pts.length; j++) {
+      var dx = pts[j].x - pts[j-1].x, dy = pts[j].y - pts[j-1].y;
+      var d = Math.hypot(dx, dy);
+      if (d < 0.001) continue;
+      while (acc <= d) {
+        var t = acc / d;
+        balls.push({ x: pts[j-1].x + dx * t, y: pts[j-1].y + dy * t, r: r, hp: BALL_HP });
+        acc += spacing;
+      }
+      acc -= d;
+    }
+  }
+  while (balls.length > BALL_CAP) balls.pop();
+  balls.sort(function (a, b) { return side === 'me' ? b.x - a.x : a.x - b.x; });
+  return balls;
+}
+// 伤害路由：有球先打球（×BALL_K），每掉一球本体扣 2.5% 耐久；球光破洞后打小人（×PERSON_K）
+function routeDamage(c, D) {
+  if (D <= 0) return;
+  if (c.balls.length > 0) {
+    var pool = D * BALL_K;
+    var guard = 0;
+    while (pool > 0 && c.balls.length > 0 && guard < 200) {
+      guard++;
+      var b = c.balls[0];
+      if (pool >= b.hp) {
+        pool -= b.hp; c.balls.shift();
+        c.hp -= c.maxHp * BALL_BODY_K;
+        dropBall(c, b);
+      } else { b.hp -= pool; pool = 0; }
+    }
+    if (c.balls.length === 0 && !c.holeShown) {
+      c.holeShown = true;
+      addFloat(c.x, GROUND - c.h - 64, (c.side === 'me' ? '你的车壳破洞啦！' : '电脑车壳破洞啦！'), '#fbbf24');
+    }
+  } else {
+    c.personHp -= D * PERSON_K;
+    if (Math.random() < 0.25) parts.push({ x: c.x + (Math.random() - 0.5) * 12, y: GROUND - c.h * 0.45, vx: (Math.random() - 0.5) * 90, vy: -50 - Math.random() * 90, life: 0.3, color: '#fde68a' });
+  }
+}
+function dropBall(c, b) {
+  var wr = Math.max(12, Math.min(26, c.h * 0.17));
+  fallBalls.push({ x: c.x + b.x, y: GROUND - wr * 0.7 + b.y, vx: (Math.random() - 0.5) * 130, vy: -130 - Math.random() * 130, r: b.r, col: c.side === 'me' ? '#3b82f6' : '#ef4444', life: 2.2 });
+  if (fallBalls.length > 90) fallBalls.shift();
+}
+// 小人被顶出来：主要胜负方式（球球掉光露出破洞后打到人）
+function hitDriver(loser, winnerSide) {
+  shake = 12;
+  var dir = loser.side === 'me' ? -1 : 1;
+  person = { x: loser.x, y: GROUND - 46, vx: dir * 120, vy: -320, rot: 0, vr: dir * 8, landed: false };
+  for (var i = 0; i < 30; i++) {
+    var a = Math.random() * 6.283, sp = 60 + Math.random() * 220;
+    parts.push({ x: loser.x, y: GROUND - 40, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.4 + Math.random() * 0.5, color: '#fde68a' });
+  }
+  finish(winnerSide, 'driver');
+}
+function finish(winner, reason) {
+  phase = 'over';
+  overT = 0;
+  result = { winner: winner, reason: reason };
+}
+
+function updateFx(dt) {
+  for (var i = parts.length - 1; i >= 0; i--) {
+    var p = parts[i];
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt;
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+  for (var j = floats.length - 1; j >= 0; j--) {
+    var f = floats[j];
+    f.t -= dt; f.y -= 26 * dt;
+    if (f.t <= 0) floats.splice(j, 1);
+  }
+  for (var q = fallBalls.length - 1; q >= 0; q--) {
+    var fb = fallBalls[q];
+    fb.life -= dt; fb.vy += 700 * dt; fb.x += fb.vx * dt; fb.y += fb.vy * dt;
+    if (fb.y >= GROUND - 3) { fb.y = GROUND - 3; fb.vy = -fb.vy * 0.35; fb.vx *= 0.6; if (Math.abs(fb.vy) < 40) fb.life = 0; }
+    if (fb.life <= 0) fallBalls.splice(q, 1);
+  }
+}
+function stepPerson(dt) {
+  if (!person || person.landed) return;
+  person.vy += 700 * dt;
+  person.x += person.vx * dt; person.y += person.vy * dt; person.rot += person.vr * dt;
+  if (person.y >= GROUND - 10) { person.y = GROUND - 10; person.landed = true; person.rot = 0.35; }
+}
+
+// 接触判定：球壳实际范围，且内缩不超过车宽盒 2px（保证首伤帧中心距<半宽和）；球光后用破洞小盒
+function ballBox(c) {
+  var lim = c.w / 2 - 2;
+  if (c.balls.length === 0) { var r0 = Math.min(20, lim); return [c.x - r0, c.x + r0]; }
+  var mn = 1e9, mx = -1e9, ib, bb;
+  for (ib = 0; ib < c.balls.length; ib++) {
+    bb = c.balls[ib];
+    if (bb.x - bb.r < mn) mn = bb.x - bb.r;
+    if (bb.x + bb.r > mx) mx = bb.x + bb.r;
+  }
+  if (mn < -lim) mn = -lim;
+  if (mx > lim) mx = lim;
+  return [c.x + mn, c.x + mx];
+}
+
+function battleStep(dt) {
+  if (introT > 0) {
+    introT -= dt;
+    if (introT <= 0) { introT = 0; addFloat(MID, 190, '冲!!', '#fbbf24'); }
+    return;
+  }
+  battleT += dt;
+  var me = getCar('me'), ai = getCar('ai');
+  if (!me || !ai) return;
+  // 玩家操控：→ 冲（提前加速），← 后退（接近时也能真正退）
+  var touching = ballBox(me)[1] >= ballBox(ai)[0];
+  if (!touching) {
+    if (keys.back && me.x > 90) me.x -= me.speed * 0.55 * dt;
+    else me.x += me.speed * dt;
+    if (keys.fwd && me.x < W - 90) me.x += me.speed * 0.40 * dt;
+    me.wheel += me.speed * dt * 0.06;
+    ai.x -= ai.speed * dt; ai.wheel -= ai.speed * dt * 0.06;
+    return;
+  }
+  if (keys.back && me.x > 90) me.x -= me.speed * 0.55 * dt;
+  if (keys.fwd && me.x < W - 90) me.x += me.speed * 0.40 * dt;
+  var Fm = me.mass * me.speed + (keys.fwd ? me.mass * me.speed * BOOST_K : 0);
+  var Fa = ai.mass * ai.speed;
+  var diff = Fm - Fa;
+  var pushV = 0, extra = 0;
+  if (Math.abs(diff) > 0.5) {
+    extra = Math.min(EXTRA_MAX, Math.abs(diff) * EXTRA_K);
+    pushV = Math.abs(diff) / (me.mass + ai.mass) * PUSH_K;
+  }
+  routeDamage(me, (GRIND + (diff < -0.5 ? extra : 0)) * dt);
+  routeDamage(ai, (GRIND + (diff > 0.5 ? extra : 0)) * dt);
+  if (diff >= 0) { ai.x += pushV * dt; me.x += pushV * 0.15 * dt; }
+  else { me.x -= pushV * dt; ai.x -= pushV * 0.15 * dt; }
+  var ov = ballBox(me)[1] - ballBox(ai)[0];
+  if (ov > 0) {
+    if (ai.x + ov <= W - 70) ai.x += ov;
+    else if (me.x - ov >= 70) me.x -= ov;
+  }
+  if (me.x < 70) me.x = 70; if (me.x > W - 70) me.x = W - 70;
+  if (ai.x < 70) ai.x = 70; if (ai.x > W - 70) ai.x = W - 70;
+  shake = Math.min(7, shake + 26 * dt);
+  var cx = (me.x + ai.x) / 2, cy = GROUND - Math.min(me.h, ai.h) * 0.4;
+  for (var k = 0; k < 3; k++) {
+    if (Math.random() < 0.8) {
+      var a = Math.random() * 6.283, sp = 40 + Math.random() * 170;
+      parts.push({ x: cx + Math.random() * 18 - 9, y: cy + Math.random() * 24 - 12, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, life: 0.25 + Math.random() * 0.3, color: Math.random() < 0.5 ? '#fbbf24' : '#fb923c' });
+    }
+  }
+  if (me.personHp <= 0 || ai.personHp <= 0) {
+    var pl;
+    if (me.personHp <= 0 && ai.personHp <= 0) pl = (me.personHp / me.personMax) < (ai.personHp / ai.personMax) ? me : ai;
+    else pl = me.personHp <= 0 ? me : ai;
+    hitDriver(pl, pl === me ? 'ai' : 'me');
+    return;
+  }
+  if (battleT >= TIMEOUT) {
+    var pmy = me.personHp / me.personMax, pai = ai.personHp / ai.personMax;
+    var ws;
+    if (Math.abs(pmy - pai) > 0.0001) ws = pmy >= pai ? 'me' : 'ai';
+    else { var rm = me.hp / me.maxHp, ra = ai.hp / ai.maxHp; ws = rm >= ra ? 'me' : 'ai'; }
+    finish(ws, 'timeout');
+  }
+}
+
+function confirmDraw(auto) {
+  if (phase !== 'draw' || playerDone) return false;
+  var L = totalLen();
+  if (L < MIN_TOTAL) {
+    addFloat(MID, 250, '要再画几笔才行（太短啦，至少 60）', '#f8fafc');
+    return false;
+  }
+  playerDone = true;
+  if (curStroke) { strokes.push(curStroke); curStroke = null; }
+  var car = buildCar('me', strokes, L);
+  cars.push(car);
+  addFloat(170, GROUND - 240, '车画好啦！宽 ' + Math.round(car.w) + ' · 球球 ' + car.ballsTotal + ' 颗 · 耐久 ' + car.maxHp, '#93c5fd');
+  addFloat(MID, 215, auto ? '自动收线，画好啦！' : '画好啦！', '#4ade80');
+  if (aiDrawn) { phase = 'ready'; readyT = 1.4; }
+  return true;
+}
+
+function update(dt) {
+  shake = Math.max(0, shake - 12 * dt);
+  updateFx(dt);
+  if (phase === 'draw') {
+    aiDrawTimer -= dt;
+    if (!aiDrawn && aiDrawTimer <= 0) {
+      aiDrawn = true;
+      var alen = 130 + Math.random() * 150;
+      cars.push(buildCar('ai', aiStrokes(alen), alen));
+      addFloat(W - 170, GROUND - 240, '电脑画好车了', '#fca5a5');
+    }
+    if (!playerDone && !curStroke && strokes.length > 0) {
+      idleT += dt;
+      if (idleT >= IDLE_DONE) {
+        if (totalLen() >= MIN_TOTAL) confirmDraw(true);
+        else if (!lowHint) { lowHint = true; addFloat(MID, 250, '画得太短啦，再多画几笔', '#f8fafc'); }
+      }
+    } else idleT = 0;
+    autoDrawTimer -= dt;
+    if (!playerDone && autoDrawTimer <= 0) {
+      strokes = circleStroke(30);
+      confirmDraw(true);
+      addFloat(170, GROUND - 270, '帮你自动画了一辆小车', '#fde68a');
+    }
+    if (playerDone && aiDrawn) { phase = 'ready'; readyT = 1.4; }
+    return;
+  }
+  if (phase === 'ready') {
+    readyT -= dt;
+    if (readyT <= 0) { phase = 'battle'; battleT = 0; introT = INTRO_T; }
+    return;
+  }
+  if (phase === 'battle') { battleStep(dt); return; }
+  if (phase === 'over') { overT += dt; stepPerson(dt); return; }
+}
+
+function reset() {
+  phase = 'draw'; cars = [];
+  strokes = []; curStroke = null; idleT = 0; lowHint = false;
+  playerDone = false; aiDrawn = false;
+  aiDrawTimer = 1.5 + Math.random(); autoDrawTimer = 25; readyT = 0; battleT = 0; introT = 0; overT = 0;
+  result = null; parts = []; floats = []; fallBalls = []; person = null; shake = 0;
+  keys.fwd = keys.back = false; keyFwd = keyBack = false; btnHold = {};
+}
+
+function roundRect(x, y, w, h, r) {
+  if (w < 2 * r) r = w / 2;
+  if (h < 2 * r) r = h / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function wheel(x, y, r, ang) {
+  ctx.fillStyle = '#111827';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#9ca3af';
+  ctx.beginPath(); ctx.arc(x + Math.cos(ang) * r * 0.45, y + Math.sin(ang) * r * 0.45, r * 0.33, 0, 6.283); ctx.fill();
+}
+function drawDriver(c) {
+  var dh = Math.max(24, Math.min(64, c.h * 0.5));
+  var by = -c.h * 0.42;
+  ctx.save();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+  ctx.fillStyle = c.side === 'me' ? '#1d4ed8' : '#b91c1c';
+  ctx.beginPath(); ctx.ellipse(0, by + dh * 0.18, dh * 0.17, dh * 0.26, 0, 0, 6.283); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath(); ctx.arc(0, by - dh * 0.22, Math.max(5, dh * 0.15), 0, 6.283); ctx.fill(); ctx.stroke();
+  var ed = c.side === 'me' ? 1 : -1;
+  ctx.fillStyle = '#111827';
+  ctx.beginPath(); ctx.arc(ed * dh * 0.05, by - dh * 0.24, Math.max(1.3, dh * 0.028), 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+function drawCar(c) {
+  var x = c.x, by = GROUND;
+  var wr = Math.max(12, Math.min(26, c.h * 0.17));
+  wheel(x - c.w * 0.28, by - wr * 0.6, wr, c.wheel);
+  wheel(x + c.w * 0.28, by - wr * 0.6, wr, c.wheel);
+  ctx.save();
+  ctx.translate(x, by - wr * 0.7);
+  if (c.balls.length === 0) {
+    ctx.fillStyle = 'rgba(15,23,42,0.3)';
+    ctx.beginPath(); ctx.ellipse(0, -c.h * 0.35, Math.max(20, c.w * 0.2), c.h * 0.32, 0, 0, 6.283); ctx.fill();
+  }
+  drawDriver(c);
+  var base = c.side === 'me' ? '#3b82f6' : '#ef4444';
+  var dark = c.side === 'me' ? '#1e40af' : '#991b1b';
+  var lite = c.side === 'me' ? '#93c5fd' : '#fca5a5';
+  for (var i = 0; i < c.balls.length; i++) {
+    var b = c.balls[i];
+    ctx.fillStyle = base;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = lite;
+    ctx.beginPath(); ctx.arc(b.x - b.r * 0.32, b.y - b.r * 0.34, b.r * 0.3, 0, 6.283); ctx.fill();
+    if (b.hp < BALL_HP * 0.5) {
+      ctx.strokeStyle = 'rgba(15,23,42,0.5)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(b.x - b.r * 0.5, b.y - b.r * 0.15);
+      ctx.lineTo(b.x + b.r * 0.05, b.y + b.r * 0.2);
+      ctx.lineTo(b.x + b.r * 0.5, b.y - b.r * 0.35);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  var bw = c.w + 14, hx = c.x - bw / 2, hy = by - wr - c.h - 24;
+  ctx.fillStyle = 'rgba(15,23,42,0.5)';
+  roundRect(hx, hy, bw, 8, 4); ctx.fill();
+  var ratio = Math.max(0, c.hp / c.maxHp);
+  if (ratio > 0) {
+    ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+    roundRect(hx + 1, hy + 1, (bw - 2) * ratio, 6, 3); ctx.fill();
+  }
+}
+
+function topBar(x, w, label, car, rtl) {
+  ctx.fillStyle = 'rgba(15,23,42,0.55)';
+  roundRect(x, 12, w, 58, 10); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = rtl ? 'right' : 'left';
+  ctx.fillText(label + (car ? '' : '（还没画好）'), rtl ? x + w - 10 : x + 10, 32);
+  if (car) {
+    var ratio = Math.max(0, car.hp / car.maxHp);
+    var bw = (w - 20) * ratio;
+    ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+    roundRect(rtl ? x + w - 10 - bw : x + 10, 38, Math.max(0, bw), 8, 4); ctx.fill();
+    var pr = Math.max(0, car.personHp / car.personMax);
+    var pw = (w - 20) * pr;
+    ctx.fillStyle = pr > 0.5 ? '#fbbf24' : (pr > 0.25 ? '#f59e0b' : '#ef4444');
+    roundRect(rtl ? x + w - 10 - pw : x + 10, 50, Math.max(0, pw), 8, 4); ctx.fill();
+  }
+}
+
+function render() {
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  var g = ctx.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, '#60a5fa'); g.addColorStop(1, '#dbeafe');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND);
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath(); ctx.arc(W - 90, 70, 34, 0, 6.283); ctx.fill();
+  ctx.save();
+  if (shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  ctx.fillStyle = '#4b5563'; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, GROUND); ctx.lineTo(W, GROUND); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3; ctx.setLineDash([12, 10]);
+  ctx.beginPath(); ctx.moveTo(MID, 70); ctx.lineTo(MID, GROUND); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillText('我方', MID / 2, 96);
+  ctx.fillText('对方', MID + MID / 2, 96);
+  var me = getCar('me'), ai = getCar('ai');
+  if (me) drawCar(me);
+  if (ai) drawCar(ai);
+  for (var j = 0; j < parts.length; j++) {
+    var p = parts[j];
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+  for (var q2 = 0; q2 < fallBalls.length; q2++) {
+    var fb2 = fallBalls[q2];
+    ctx.globalAlpha = Math.max(0, Math.min(1, fb2.life));
+    ctx.fillStyle = fb2.col;
+    ctx.beginPath(); ctx.arc(fb2.x, fb2.y, fb2.r, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.arc(fb2.x - fb2.r * 0.3, fb2.y - fb2.r * 0.3, fb2.r * 0.3, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  drawPersonFigure();
+  if (phase === 'draw' && !playerDone) {
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var si = 0; si < strokes.length; si++) {
+      var sp2 = strokes[si].pts;
+      if (sp2.length < 2) continue;
+      ctx.beginPath(); ctx.moveTo(sp2[0].x, sp2[0].y);
+      for (var k2 = 1; k2 < sp2.length; k2++) ctx.lineTo(sp2[k2].x, sp2[k2].y);
+      ctx.stroke();
+    }
+    if (curStroke && curStroke.pts.length > 1) {
+      ctx.beginPath(); ctx.moveTo(curStroke.pts[0].x, curStroke.pts[0].y);
+      for (var k3 = 1; k3 < curStroke.pts.length; k3++) ctx.lineTo(curStroke.pts[k3].x, curStroke.pts[k3].y);
+      ctx.stroke();
+    }
+    var tl = totalLen();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('已画 ' + strokes.length + ' 笔 · 总长 ' + Math.round(tl) + ' · 预计车宽 ' + Math.round(targetW(tl)), MID, 128);
+  }
+  for (var m = 0; m < floats.length; m++) {
+    var f = floats[m];
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.t));
+    ctx.fillStyle = f.color; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (phase === 'draw') {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 30px sans-serif';
+    if (!playerDone) ctx.fillText(MOBILE ? '用手指画你的车！可以画好几笔' : '按住鼠标画你的车！可以画好几笔', MID, 150);
+    else ctx.fillText('你的车画好了，等电脑…', MID, 150);
+    ctx.fillStyle = 'rgba(15,23,42,0.75)'; ctx.font = '18px sans-serif';
+    if (!playerDone) ctx.fillText(MOBILE ? '画什么样就长什么样 · 点【✓ 画好了】或停手自动收线' : '画什么样就长什么样 · 点【✓ 画好了】/ 空格 / 停手 1.6 秒自动收线 · Z 撤销一笔', MID, 182);
+    if (!playerDone) {
+      ctx.fillStyle = '#22c55e';
+      roundRect(BTN_DONE.x, BTN_DONE.y, BTN_DONE.w, BTN_DONE.h, 14); ctx.fill();
+      ctx.fillStyle = '#052e16'; ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('✓ 画好了', BTN_DONE.x + BTN_DONE.w / 2, BTN_DONE.y + BTN_DONE.h / 2 + 9);
+    }
+  }
+  if (phase === 'ready') {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 54px sans-serif';
+    ctx.fillText(readyT > 0.4 ? '准备…' : '出发！！', MID, H / 2 - 30);
+  }
+  if (phase === 'battle' && introT > 0) {
+    var beat = Math.ceil(introT / 1.1);
+    var cdTxt = beat >= 4 ? '3' : (beat === 3 ? '2' : (beat === 2 ? '1' : '冲!!'));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 96px sans-serif';
+    ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(15,23,42,0.5)';
+    ctx.fillStyle = beat === 1 ? '#fbbf24' : '#ffffff';
+    ctx.strokeText(cdTxt, MID, 215);
+    ctx.fillText(cdTxt, MID, 215);
+    ctx.textBaseline = 'alphabetic';
+  }
+  if (phase === 'battle') {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(15,23,42,0.6)';
+    roundRect(MID - 110, 12, 220, 40, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('对顶 ' + battleT.toFixed(1) + 's / ' + TIMEOUT + 's', MID, 40);
+    topBar(20, 300, '你', me, false);
+    topBar(W - 320, 300, '电脑', ai, true);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(15,23,42,0.6)';
+    roundRect(BTN_BACK.x, BTN_BACK.y, BTN_BACK.w, BTN_BACK.h, 14); ctx.fill();
+    roundRect(BTN_FWD.x, BTN_FWD.y, BTN_FWD.w, BTN_FWD.h, 14); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 34px sans-serif';
+    ctx.fillText('◀ 后退', BTN_BACK.x + BTN_BACK.w / 2, BTN_BACK.y + BTN_BACK.h / 2 + 12);
+    ctx.fillText('冲撞 ▶', BTN_FWD.x + BTN_FWD.w / 2, BTN_FWD.y + BTN_FWD.h / 2 + 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '16px sans-serif';
+    ctx.fillText(MOBILE ? '按住按钮：→ 撞得更狠 · ← 躲开 · 上条=车耐久 下条=小人' : '按住 → 冲撞加力 · ← 后退拉开 · 顶部：上车=耐久 下条=小人', MID, H - 14);
+  }
+  if (phase === 'over' && overT > 0.7) {
+    ctx.fillStyle = 'rgba(15,23,42,0.66)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    var t1 = '', t2 = '';
+    if (result) {
+      if (result.reason === 'driver') {
+        if (result.winner === 'me') { t1 = '你打到电脑车里的小人啦！'; t2 = '球球车破洞，小人被顶飞，你赢了！'; }
+        else { t1 = '你车里的小人被顶飞了…'; t2 = '球球掉光露出破洞，下次画厚一点！'; }
+      } else {
+        if (result.winner === 'me') { t1 = '时间到！按小人血量判！'; t2 = '你的小人更结实，你赢了！'; }
+        else { t1 = '时间到！按小人血量判！'; t2 = '电脑的小人更结实，它赢了！'; }
+      }
+    }
+    ctx.fillStyle = (result && result.winner === 'me') ? '#4ade80' : '#f87171';
+    ctx.font = 'bold 54px sans-serif';
+    ctx.fillText(t1, W / 2, H / 2 - 60);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '26px sans-serif';
+    ctx.fillText(t2, W / 2, H / 2 - 8);
+    ctx.fillStyle = '#22c55e';
+    roundRect(BTN.x, BTN.y, BTN.w, BTN.h, 14); ctx.fill();
+    ctx.fillStyle = '#052e16'; ctx.font = 'bold 28px sans-serif';
+    ctx.fillText('再来一局', W / 2, BTN.y + 38);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '16px sans-serif';
+    ctx.fillText(MOBILE ? '（点按钮重开）' : '（也可以按 R 键）', W / 2, BTN.y + BTN.h + 26);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('一局一辆车 · 笔迹变球球 · 打到对方小人就赢', W / 2, H - 18);
+  ctx.textAlign = 'left';
+}
+function drawPersonFigure() {
+  if (!person) return;
+  ctx.save();
+  ctx.translate(person.x, person.y); ctx.rotate(person.rot);
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath(); ctx.arc(0, -16, 8, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -8); ctx.lineTo(0, 8);
+  ctx.moveTo(0, -4); ctx.lineTo(-9, 3);
+  ctx.moveTo(0, -4); ctx.lineTo(9, 3);
+  ctx.moveTo(0, 8); ctx.lineTo(-7, 19);
+  ctx.moveTo(0, 8); ctx.lineTo(7, 19);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function toLocal(e) {
+  var r = cv.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+function inRect(p, r) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
+cv.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  if (cv.setPointerCapture) { try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
+  var p = toLocal(e);
+  if (phase === 'over') {
+    if (inRect(p, BTN)) reset();
+    return;
+  }
+  if (phase === 'battle') {
+    if (inRect(p, BTN_FWD)) { btnHold[e.pointerId] = 'fwd'; refreshKeys(); return; }
+    if (inRect(p, BTN_BACK)) { btnHold[e.pointerId] = 'back'; refreshKeys(); return; }
+    return;
+  }
+  if (phase === 'draw' && !playerDone) {
+    if (inRect(p, BTN_DONE)) { confirmDraw(false); return; }
+    curStroke = { pts: [p], len: 0 };
+    idleT = 0;
+  } else if (phase === 'draw' && playerDone) {
+    addFloat(MID, 220, '车已经画好啦，等开战', '#e2e8f0');
+  }
+});
+cv.addEventListener('pointermove', function (e) {
+  if (!curStroke) return;
+  e.preventDefault();
+  var p = toLocal(e);
+  var last = curStroke.pts[curStroke.pts.length - 1];
+  var d = Math.hypot(p.x - last.x, p.y - last.y);
+  if (d > 2) { curStroke.pts.push(p); curStroke.len += d; }
+});
+cv.addEventListener('pointerup', function (e) {
+  if (btnHold[e.pointerId]) { delete btnHold[e.pointerId]; refreshKeys(); }
+  if (!curStroke) return;
+  e.preventDefault();
+  if (curStroke.len < 8) { curStroke = null; return; }
+  strokes.push(curStroke);
+  curStroke = null;
+  idleT = 0; lowHint = false;
+});
+cv.addEventListener('pointercancel', function (e) {
+  if (btnHold[e.pointerId]) { delete btnHold[e.pointerId]; refreshKeys(); }
+  curStroke = null;
+});
+function refreshKeys() {
+  var f = false, b = false;
+  for (var k in btnHold) { if (btnHold[k] === 'fwd') f = true; else b = true; }
+  keys.fwd = f || keyFwd; keys.back = b || keyBack;
+}
+DOC.addEventListener('keydown', function (e) {
+  var k = e.key;
+  if (phase === 'over' && (k === 'r' || k === 'R' || k === ' ')) { e.preventDefault(); reset(); return; }
+  if (phase === 'draw' && !playerDone) {
+    if (k === ' ' || k === 'Enter') { e.preventDefault(); confirmDraw(false); return; }
+    if (k === 'z' || k === 'Z') { if (curStroke) curStroke = null; else if (strokes.length) { strokes.pop(); idleT = 0; lowHint = false; } return; }
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') { keyFwd = true; refreshKeys(); }
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keyBack = true; refreshKeys(); }
+  }
+  if (phase === 'battle') {
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); keyFwd = true; refreshKeys(); }
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); keyBack = true; refreshKeys(); }
+  }
+});
+DOC.addEventListener('keyup', function (e) {
+  var k = e.key;
+  if (k === 'ArrowRight' || k === 'd' || k === 'D') { keyFwd = false; refreshKeys(); }
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keyBack = false; refreshKeys(); }
+});
+
+function resize() {
+  var ww = window.innerWidth || 960, wh = window.innerHeight || 540;
+  var scale = Math.min(ww / W, wh / H);
+  var cw = Math.max(1, Math.floor(W * scale)), ch = Math.max(1, Math.floor(H * scale));
+  cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  var dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+var lastT = 0;
+function frame(t) {
+  var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
+  lastT = t;
+  update(dt);
+  render();
+  window.requestAnimationFrame(frame);
+}
+window.requestAnimationFrame(frame);
+
+window.__game = {
+  phase: function () { return phase; },
+  result: function () { return result; },
+  cars: function () {
+    return cars.map(function (c) {
+      return { side: c.side, x: Math.round(c.x), w: Math.round(c.w), h: Math.round(c.h), s: +c.s.toFixed(2), speed: Math.round(c.speed), hp: Math.round(c.hp), maxHp: c.maxHp, mass: +c.mass.toFixed(2), dead: c.dead, hasDriver: !!c.hasDriver, shapeStrokes: c.shape.length, ballsLeft: c.balls.length, ballsTotal: c.ballsTotal, personHp: Math.round(c.personHp), personMax: c.personMax, hole: c.balls.length === 0 };
+    });
+  },
+  stat: statFromLen,
+  targetW: targetW,
+  strokesInfo: function () { return { n: strokes.length, len: Math.round(totalLen()), drawing: !!curStroke }; },
+  addStroke: function (pts) { if (phase !== 'draw' || playerDone) return false; if (!pts || pts.length < 2) return false; strokes.push({ pts: pts.slice(), len: pathLen(pts) }); idleT = 0; lowHint = false; return true; },
+  confirmDraw: function (auto) { return confirmDraw(!!auto); },
+  addPlayerCar: function (len) { if (phase !== 'draw' || playerDone) return false; strokes = circleStroke(Math.max(18, (len || 150) / 6.283)); return confirmDraw(false); },
+  forceAI: function (len) { if (aiDrawn) return false; aiDrawn = true; var L = len == null ? 200 : len; cars.push(buildCar('ai', aiStrokes(L), L)); return true; },
+  setKeys: function (f, b) { keyFwd = !!f; keyBack = !!b; refreshKeys(); },
+  battleT: function () { return battleT; },
+  introT: function () { return introT; },
+  ballBox: function (side) { var c = getCar(side); return c ? ballBox(c) : null; },
+  step: function (dt) { update(dt); },
+  render: function () { render(); },
+  reset: reset,
+  btnDone: function () { return BTN_DONE; },
+  btnFwd: function () { return BTN_FWD; },
+  btnBack: function () { return BTN_BACK; },
+  ballInfo: function (side) { var c = getCar(side); return c ? { n: c.balls.length, total: c.ballsTotal, frontHp: c.balls.length ? Math.round(c.balls[0].hp) : 0, person: Math.round(c.personHp), bodyHp: Math.round(c.hp) } : null; },
+  stripBalls: function (side) { var c = getCar(side); if (!c || c.balls.length === 0) return false; c.balls = []; c.holeShown = true; return true; },
+  fallBallsN: function () { return fallBalls.length; },
+  TIMEOUT: TIMEOUT, GRIND: GRIND, MIN_TOTAL: MIN_TOTAL, IDLE_DONE: IDLE_DONE, BOOST_K: BOOST_K, W: W, H: H, INTRO_T: INTRO_T,
+  BALL_HP: BALL_HP, PERSON_HP: PERSON_HP, BALL_K: BALL_K, PERSON_K: PERSON_K, BALL_BODY_K: BALL_BODY_K, BALL_CAP: BALL_CAP, BALL_MIN: BALL_MIN
+};
+</script>
+</body>
+</html>

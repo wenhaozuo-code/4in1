@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a1630">
+<title>技能卡大战</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:#151228;color:#fff}
+  #stage{position:fixed;inset:0;display:flex;flex-direction:column;height:100%}
+  #topbar{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:6px 10px;font-size:13px;font-weight:900;background:#1b1731}
+  #topbar .k{white-space:nowrap}
+  #who{white-space:nowrap;font-size:12px;padding:2px 6px;border-radius:8px;background:#3b2f66}
+  #who.you{background:#2f6b3a}
+  .bar{height:12px;border-radius:7px;background:#00000066;border:2px solid #ffffff26;overflow:hidden;flex:1 1 30px;min-width:26px}
+  .bar>i{display:block;height:100%;width:100%}
+  .bar.hp>i{background:linear-gradient(#ff8f8f,#e8443a);transition:width .18s ease-out}
+  .bar.mh>i{background:linear-gradient(#a08bff,#6b4fd8);transition:width .18s ease-out}
+  #cvarea{flex:1 1 auto;position:relative;min-height:0;background:#241d44;overflow:hidden;
+    display:flex;align-items:center;justify-content:center}
+  #cv{display:block;max-width:100%;max-height:100%;touch-action:none;cursor:pointer}
+  #hint{flex:0 0 auto;padding:5px 10px 7px;font-size:12px;font-weight:900;color:#b3aad6;background:#0e0c1c;text-align:center}
+  #ov{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:12px;
+    background:rgba(8,10,24,.92);overflow:auto}
+  #ov.hide{display:none}
+  .panel{background:#221d3c;border:4px solid #453b73;border-radius:18px;padding:14px 16px;text-align:center;
+    max-width:470px;width:100%;box-shadow:0 8px 0 rgba(0,0,0,.4)}
+  .panel h1{margin:0 0 4px;font-size:22px;color:#ffd23a}
+  .panel h2{margin:0 0 6px;font-size:15px;color:#7dff8a}
+  .panel p{margin:0 0 5px;font-size:13px;line-height:1.6;color:#c3bce0}
+  .panel .tips{font-size:12px;color:#b3aad6;line-height:1.8;text-align:left;background:#00000033;
+    border-radius:11px;padding:9px 11px;margin:8px 0}
+  .panel b{color:#ffd23a}
+  .panel .line{font-size:12px;color:#9fe6ff}
+  .btn{margin:8px 4px 0;font-size:17px;font-weight:900;color:#2a1d00;background:#ffd23a;border:none;border-radius:13px;
+    padding:12px 26px;box-shadow:0 5px 0 #b58d0c;font-family:inherit;cursor:pointer}
+  .btn:active{transform:translateY(3px);box-shadow:0 2px 0 #b58d0c}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="topbar">
+    <span id="who">🟢 你打</span>
+    <span>❤️<span id="myHpTxt">500</span></span>
+    <div class="bar hp"><i id="myHpBar"></i></div>
+    <span>❤️<span id="enHpTxt">500</span></span>
+    <div class="bar mh"><i id="enHpBar"></i></div>
+    <span class="k">🔵<span id="manaTxt">70</span></span>
+    <span class="k">🪙<span id="coinTxt">0</span></span>
+    <span class="k" id="lvlTxt">第 1 关</span>
+  </div>
+  <div id="cvarea"><canvas id="cv" width="1080" height="620"></canvas></div>
+  <div id="hint">数字键 1~8 出卡 · 空格＝等一下（多回一点蓝） · 鼠标把一张卡拖到另一张卡上＝合成组合技 · 谁先倒下谁输</div>
+</div>
+<div id="ov"><div class="panel" id="ovCard"></div></div>
+<script>
+
+(function(){
+"use strict";
+var DOC = window.document; /* 统一入口：所有 DOM 操作都走 DOC，不混用 */
+var cv = DOC.getElementById('cv');
+var ctx = cv.getContext('2d');
+var EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+var FONT = '"PingFang SC","Microsoft YaHei",sans-serif';
+
+/* ===== 逻辑坐标 1080×620，画布固定大小 ===== */
+var W = 1080, H = 620;
+var GROUND = 440;
+var SLOTS = 8;
+var PX = 280;            // 自己站的位置
+var EX = 820;            // 对手站的位置
+
+DOC.addEventListener('visibilitychange', function(){ if (!DOC.hidden) lastT = 0; });
+
+/* ===== 技能表：每张卡都有 攻击力 / 远近 / 范围 ===== */
+// dist: close 近身 / mid 中距 / far 远程 / any 随便 / self 只对自己
+var RANGES = {
+  hit:   {name:'贴身', mark:'贴身'},
+  mid:   {name:'中距', mark:'中距'},
+  far:   {name:'全屏', mark:'全屏'},
+  any:   {name:'全场', mark:'全场'},
+  self:  {name:'自己', mark:'自己'},
+  area:  {name:'身边一圈', mark:'一圈'},
+  enemy: {name:'对手', mark:'对手'}
+};
+var SKILLS = {
+  punch:  {emoji:'👊', name:'猛拳',   cost:8,  dmg:16, kind:'melee',  dist:'hit',   pos:['贴身','中距'], burn:1},
+  slash:  {emoji:'⚔️', name:'剑气',   cost:14, dmg:14, kind:'ball',   dist:'mid',   pos:['中距','全屏'], burn:1},
+  fire:   {emoji:'🔥', name:'火球',   cost:20, dmg:22, kind:'ball',   dist:'far',   pos:['中距','全屏'], burn:2},
+  ice:    {emoji:'❄️', name:'冰锥',   cost:18, dmg:12, kind:'ball',   dist:'far',   pos:['中距','全屏'], freeze:2},
+  arrow:  {emoji:'🏹', name:'箭雨',   cost:24, dmg:10, kind:'volley', dist:'far',   pos:['全屏'], hits:3},
+  heal:   {emoji:'💚', name:'回春',   cost:22, dmg:0,  kind:'heal',   dist:'self',  pos:['自己'], heal:60},
+  shield: {emoji:'🛡️', name:'铁盾',   cost:20, dmg:0,  kind:'guard',  dist:'self',  pos:['自己'], guard:5, dur:6},
+  shock:  {emoji:'⚡', name:'雷击',   cost:30, dmg:34, kind:'bolt',   dist:'enemy', pos:['全屏']}
+};
+var SKILL_ORDER = ['punch','slash','fire','ice','arrow','heal','shield','shock'];
+
+var COMBOS = {
+  'punch+fire':   {name:'火焰拳',   emoji:'👊🔥', cost:26, dmg:36, kind:'nova',  dist:'area', radius:190, pos:['贴身','中距','一圈'], burn:3, guard:2},
+  'punch+ice':    {name:'冰霜拳',   emoji:'👊❄️', cost:26, dmg:28, kind:'nova',  dist:'hit',  radius:150, pos:['贴身','中距','一圈'], freeze:2, guard:2},
+  'punch+shock':  {name:'雷拳',     emoji:'👊⚡', cost:32, dmg:44, kind:'melee', dist:'hit',  pos:['贴身'], burn:1},
+  'fire+ice':     {name:'冰火雨',   emoji:'🔥❄️', cost:36, dmg:20, kind:'rain',  dist:'far',  pos:['全场'], freeze:1, burn:1},
+  'fire+arrow':   {name:'火箭雨',   emoji:'🚀',   cost:34, dmg:24, kind:'rain',  dist:'far',  pos:['全场'], burn:2},
+  'ice+arrow':    {name:'冰箭雨',   emoji:'🏹❄️', cost:32, dmg:18, kind:'rain',  dist:'far',  pos:['全场'], freeze:2},
+  'slash+fire':   {name:'炎斩',     emoji:'⚔️🔥', cost:28, dmg:30, kind:'ball',  dist:'mid',  pos:['中距','全屏'], big:true, burn:2},
+  'slash+ice':    {name:'霜刃',     emoji:'⚔️❄️', cost:28, dmg:24, kind:'ball',  dist:'mid',  pos:['中距','全屏'], big:true, freeze:2},
+  'heal+shield':  {name:'神圣护体', emoji:'💚🛡️', cost:32, dmg:0,  kind:'bless', dist:'self', pos:['自己'], heal:70, guard:10},
+  'heal+fire':    {name:'烈焰回春', emoji:'💚🔥', cost:30, dmg:0,  kind:'bless', dist:'self', pos:['自己'], heal:90, guard:4},
+  'shock+ice':    {name:'冰冻风暴', emoji:'⚡❄️', cost:38, dmg:26, kind:'storm', dist:'far',  pos:['全场'], freeze:2},
+  'shock+fire':   {name:'爆炎风暴', emoji:'⚡🔥', cost:38, dmg:34, kind:'storm', dist:'far',  pos:['全场'], burn:3},
+  'punch+slash':  {name:'千手拳',   emoji:'👊⚔️', cost:28, dmg:34, kind:'melee', dist:'hit',  pos:['贴身']},
+  'arrow+punch':  {name:'连珠拳',   emoji:'🏹👊', cost:26, dmg:22, kind:'volley',dist:'far',  pos:['中距','全屏']},
+  'shield+fire':  {name:'烈焰盾',   emoji:'🛡️🔥', cost:30, dmg:22, kind:'nova',  dist:'area', radius:190, pos:['贴身','中距','一圈'], guard:5, burn:2},
+  'shield+shock': {name:'雷盾',     emoji:'🛡️⚡', cost:30, dmg:28, kind:'nova',  dist:'area', radius:190, pos:['贴身','中距','一圈'], guard:6},
+  'heal+punch':   {name:'回春拳',   emoji:'💚👊', cost:30, dmg:20, kind:'melee', dist:'hit',  pos:['贴身'], heal:40}
+};
+function comboKey(a, b){
+  if (COMBOS[a + '+' + b]) return a + '+' + b;
+  if (COMBOS[b + '+' + a]) return b + '+' + a;
+  return null;
+}
+function comboOf(a, b){ var k = comboKey(a, b); return k ? COMBOS[k] : null; }
+
+/* 战斗节奏（秒） */
+var T = {limb:0.75, travel:0.42, hit:0.4, msg:1.15, dodge:0.6, prep:0.35, enemyHold:0.85};
+
+var MAXHP = 500, MAXMANA = 100, MANA_REGEN = 12, START_MANA = 70;
+
+/* ===== AI 难度：8 关，一关比一关难，但整体比原来容易一档 =====
+   smart=打出最优解的概率（其余概率随机退化）；dmg=AI 伤害打折系数；
+   hold=AI 出招前多停顿的秒数；fMana=AI 起手蓝；fRegen=AI 每回合回蓝 */
+var AI_LEVELS = [
+  {smart:0.40, dmg:0.70, hold:0.90, fMana:45, fRegen:8.0},
+  {smart:0.45, dmg:0.73, hold:0.80, fMana:48, fRegen:8.5},
+  {smart:0.50, dmg:0.76, hold:0.70, fMana:51, fRegen:9.0},
+  {smart:0.55, dmg:0.79, hold:0.60, fMana:54, fRegen:9.5},
+  {smart:0.60, dmg:0.82, hold:0.50, fMana:57, fRegen:10.0},
+  {smart:0.65, dmg:0.85, hold:0.40, fMana:60, fRegen:10.5},
+  {smart:0.70, dmg:0.88, hold:0.30, fMana:63, fRegen:11.0},
+  {smart:0.75, dmg:0.90, hold:0.25, fMana:66, fRegen:11.5}
+];
+var curLvl = 1;
+function aiCfg(){ return AI_LEVELS[Math.max(0, Math.min(7, curLvl - 1))]; }
+
+var state = null, mode = 'menu', lastT = 0, shake = 0;
+
+function baseCards(){
+  return SKILL_ORDER.map(function(t){ return {type:t}; });
+}
+
+function makeState(){
+  var cfg = aiCfg();
+  return {
+    lvl: curLvl,
+    me:  {hp:MAXHP, maxHp:MAXHP, mana:START_MANA, maxMana:MAXMANA, shield:0, frozen:0, burn:0, hurt:0, pose:'idle'},
+    foe: {hp:MAXHP, maxHp:MAXHP, mana:cfg.fMana, maxMana:MAXMANA, shield:0, frozen:0, burn:0, hurt:0, pose:'idle', cards:baseCards()},
+    cards:baseCards(),
+    turn:'me', turnNo:1, phase:'input', phaseT:0, pending:null, readyReady:null,
+    distance:0, balls:[], fx:[], floats:[],
+    coins:0, time:0, msg:'轮到你出手！', msgT:2, over:0, win:false, round:0, wins:0, log:[]
+  };
+}
+
+/* ===== 开场 ===== */
+function startGame(){
+  state = makeState();
+  mode = 'playing';
+  hideOverlay();
+  rollDistance();
+  syncHud();
+}
+
+function hideOverlay(){ ov.classList.add('hide'); }
+
+/* ===== 距离 ===== */
+function distText(d){
+  if (d >= 380) return '全屏';
+  if (d >= 250) return '远 约' + Math.round((d - 190) / 150) + ' 格';
+  if (d >= 150) return '中距 约' + Math.round((d - 70) / 100) + ' 格';
+  return '贴身';
+}
+/* 每回合开始随机换位置：三种距离 */
+function rollDistance(){
+  var r = Math.random();
+  if (r < 0.4) state.distance = 110 + Math.random() * 50;      // 贴身
+  else if (r < 0.75) state.distance = 190 + Math.random() * 60; // 中距
+  else state.distance = 290 + Math.random() * 90;               // 远程
+  state.distance = Math.round(state.distance);
+}
+function reachDist(){
+  var d = state.distance;
+  if (d < 150) return 'hit';
+  if (d < 250) return 'mid';
+  return 'far';
+}
+/* 技能现在能不能打到对手 */
+function canHit(sk){
+  var d = state.distance;
+  if (sk.dist === 'hit')   return d < 150;
+  if (sk.dist === 'mid')   return d < 250;
+  if (sk.dist === 'far')   return true;
+  if (sk.dist === 'any')   return true;
+  if (sk.dist === 'area')  return d < 170;
+  if (sk.dist === 'enemy') return true;
+  if (sk.dist === 'self')  return true;
+  return false;
+}
+function whyMiss(sk){
+  if (sk.dist === 'hit') return '太远了，打不到';
+  if (sk.dist === 'mid') return '太远了，打不到';
+  if (sk.dist === 'area') return '太远了，够不着';
+  return '打不到';
+}
+
+/* ===== 卡片 ===== */
+function skillOf(card){
+  if (!card) return null;
+  return card.skill || SKILLS[card.type] || null;
+}
+function cardKey(card){
+  if (!card) return null;
+  return card.comboKey || card.type;
+}
+function cardRangeText(sk){
+  if (!sk) return '';
+  if (sk.dist === 'self') return '自己';
+  if (sk.dist === 'enemy') return '对手';
+  if (sk.dist === 'area') return '一圈';
+  if (sk.dist === 'any') return '全场';
+  if (sk.dist === 'hit') return '贴身';
+  if (sk.dist === 'mid') return '中距';
+  if (sk.dist === 'far') return '全屏';
+  return '';
+}
+
+/* 自己能不能出这张卡（回合、蓝、距离） */
+function cardProblem(idx){
+  var card = state.cards[idx];
+  var sk = skillOf(card);
+  if (!sk) return 'none';
+  if (state.me.mana < sk.cost) return '蓝不够';
+  if (!canHit(sk)) return whyMiss(sk);
+  return null;
+}
+
+/* ===== 出手 ===== */
+function playCard(idx){
+  if (mode !== 'playing' || !state || state.over) return false;
+  if (state.turn !== 'me'){ flashMsg('等一下，现在是对手出手'); return false; }
+  if (state.phase !== 'input') return false;
+  var card = state.cards[idx];
+  var sk = skillOf(card);
+  if (!sk) return false;
+  if (state.me.mana < sk.cost){ flashMsg('蓝不够啦，等一回合'); beep(140, .12, .05); return false; }
+  if (!canHit(sk)){
+    flashMsg(whyMiss(sk) + '（现在' + distText(state.distance) + '）');
+    beep(140, .12, .05);
+    return false;
+  }
+  state.me.mana -= sk.cost;
+  state.pending = {by:'me', idx:idx, card:card, sk:sk};
+  state.phase = 'limb'; state.phaseT = T.limb;
+  state.me.pose = 'action';
+  state.msg = sk.name; state.msgT = T.limb;
+  beep(420, .08, .04);
+  syncHud();
+  refreshPad();
+  return true;
+}
+
+function castPending(){
+  var p = state.pending;
+  if (!p) return;
+  state.pending = null;
+  var sk = p.sk;
+  var fromMe = p.by === 'me';
+  var atk = fromMe ? state.me : state.foe;
+  var def = fromMe ? state.foe : state.me;
+  state.phase = 'hit'; state.phaseT = T.hit;
+  applySkill(sk, fromMe, p.card);
+  if (p.card && p.card.comboKey){
+    var name = sk.name;
+    logLine((fromMe ? '你' : '对手') + ' 用了组合技「' + name + '」');
+  } else {
+    logLine((fromMe ? '你' : '对手') + ' 出了「' + sk.name + '」');
+  }
+  if (fromMe) atk.pose = 'idle';
+}
+
+/* 效果落地的统一入口 */
+function dealDamage(amount, toMe, sk){
+  var def = toMe ? state.me : state.foe;
+  if (amount <= 0) return 0;
+  var dmg = amount;
+  if (toMe) dmg = Math.round(dmg * aiCfg().dmg); // AI 打出的伤害打折（血条经 syncHud 同步）
+  if (def.shield > 0){
+    dmg = Math.round(dmg * 0.45);
+    def.shield = Math.max(0, def.shield - 1.5);
+    fxRing(toMe ? PX : EX, GROUND - 90, 80, '#b8c4e0');
+    floatAt(toMe ? PX : EX, GROUND - 160, '挡', '#b8c4e0');
+  }
+  def.hp = Math.max(0, def.hp - dmg);
+  def.hurt = 0.4;
+  shake = 0.25;
+  floatAt(toMe ? PX : EX, GROUND - 130, '-' + dmg, '#ff8f8f');
+  beep(180, .1, .06);
+  syncHud();
+  return dmg;
+}
+function healSelf(amount, toMe){
+  var a = toMe ? state.me : state.foe;
+  a.hp = Math.min(a.maxHp, a.hp + amount);
+  floatAt(toMe ? PX : EX, GROUND - 150, '+' + amount, '#7dff8a');
+  beep(760, .12, .05);
+  syncHud();
+}
+
+function applySkill(sk, fromMe, card){
+  var atk = fromMe ? state.me : state.foe;
+  var def = fromMe ? state.foe : state.me;
+  var ax = fromMe ? PX : EX;
+  var k = sk.kind;
+  if (k === 'melee'){
+    fxSlash(ax + (fromMe ? 70 : -70), GROUND - 90, '#ffe066');
+    var dmg = sk.dmg;
+    if (sk.dist === 'hit' && !canHit(sk)) dmg = Math.round(dmg * 0.5);
+    dealDamage(dmg, !fromMe, sk);
+    markStatus(sk, !fromMe);
+    if (sk.heal) healSelf(sk.heal, fromMe);
+  } else if (k === 'ball' || k === 'volley' || k === 'rain'){
+    var hits = k === 'volley' ? (sk.hits || 3) : (k === 'rain' ? 2 : 1);
+    for (var i = 0; i < hits; i++){
+      state.balls.push({fromMe:fromMe, emoji:sk.emoji, color:fromMe ? '#8fd4ff' : '#ffb0b0',
+        big:!!sk.big, t:0, life:T.travel + i * 0.1, done:false, sk:sk});
+    }
+  } else if (k === 'nova'){
+    fxRing(ax, GROUND - 90, sk.radius || 170, '#ffd23a');
+    if (canHit(sk)){
+      dealDamage(sk.dmg, !fromMe, sk);
+      markStatus(sk, !fromMe);
+    } else {
+      floatAt(ax, GROUND - 160, '够不着…', '#aaa2ce');
+    }
+    if (sk.guard) atk.shield = Math.max(atk.shield, sk.guard);
+  } else if (k === 'bolt'){
+    fxBolt(fromMe ? EX : PX, GROUND - 90, '#ffe066');
+    dealDamage(sk.dmg, !fromMe, sk);
+    markStatus(sk, !fromMe);
+  } else if (k === 'storm'){
+    for (var b = 0; b < 4; b++) fxBolt(fromMe ? EX : PX, GROUND - 90, '#ffe066');
+    dealDamage(sk.dmg, !fromMe, sk);
+    markStatus(sk, !fromMe);
+  } else if (k === 'heal' || k === 'bless'){
+    healSelf(sk.heal || 0, fromMe);
+    if (sk.guard) atk.shield = Math.max(atk.shield, sk.guard);
+    fxRing(ax, GROUND - 90, 90, '#7dff8a');
+  } else if (k === 'guard'){
+    atk.shield = Math.max(atk.shield, sk.dur || 5);
+    fxRing(ax, GROUND - 90, 90, '#b8c4e0');
+    floatAt(ax, GROUND - 160, '铁盾！', '#b8c4e0');
+  }
+  if (sk.guard && k !== 'nova' && k !== 'bless') atk.shield = Math.max(atk.shield, sk.guard);
+}
+
+function markStatus(sk, toMe){
+  var d = toMe ? state.me : state.foe;
+  if (sk.burn) d.burn = Math.max(d.burn, sk.burn * 0.9);
+  if (sk.freeze) d.frozen = Math.max(d.frozen, sk.freeze);
+}
+function tickStatus(who, dt){
+  var a = who === 'me' ? state.me : state.foe;
+  var x = who === 'me' ? PX : EX;
+  if (a.burn > 0){
+    a.burn -= dt;
+    a.hp = Math.max(0, a.hp - 10 * dt * (who === 'me' ? aiCfg().dmg : 1));
+    if (Math.random() < 0.25) fxSpark(x, GROUND - 90, '#ff8a3d');
+    syncHud();
+  }
+  if (a.frozen > 0) a.frozen -= dt;
+  if (a.shield > 0) a.shield = Math.max(0, a.shield - dt);
+  if (a.hurt > 0) a.hurt -= dt;
+}
+
+/* ===== 回合流转 ===== */
+function passTurn(){
+  // 自己选「等一下」：多回一点蓝
+  if (!state || mode !== 'playing' || state.over) return;
+  if (state.turn !== 'me' || state.phase !== 'input'){ flashMsg('等一下，现在是对手出手'); return; }
+  state.me.mana = Math.min(state.me.maxMana, state.me.mana + 6);
+  state.me.pose = 'guard';
+  state.msg = '你按兵不动，回气中…'; state.msgT = 1.0;
+  logLine('你 等一下（多回一点蓝）');
+  state.phase = 'resolve'; state.phaseT = 0.9;
+  state.readyReady = {by:'me'};
+  syncHud();
+}
+
+function afterCast(){
+  logLine('距离 ' + distText(state.distance) + '（' + state.distance + '）');
+  if (state.me.hp <= 0 || state.foe.hp <= 0){ finishRound(); return; }
+  state.phase = 'dodge'; state.phaseT = T.dodge;
+  state.dodgeResult = Math.random() < 0.4;
+  state.dodgeHint = '';
+}
+
+function afterDodge(){
+  if (state.dodgeResult && state.distance < 250){
+    var back = state.distance < 150 ? 130 : 90;
+    state.distance += back;
+    if (state.distance < 250 && state.distance >= 150) { /* 中距 */ }
+    logLine('对手往后退了一点，' + distText(state.distance));
+    floatAt(EX, GROUND - 180, '往后撤！', '#8fd4ff');
+  }
+  logLine('距离 ' + distText(state.distance) + '（' + state.distance + '）');
+  if (state.me.hp <= 0 || state.foe.hp <= 0){ finishRound(); return; }
+  state.phase = 'turnEnd'; state.phaseT = 0.5;
+}
+
+function turnEnd(){
+  if (state.me.hp <= 0 || state.foe.hp <= 0){ finishRound(); return; }
+  state.turn = state.turn === 'me' ? 'foe' : 'me';
+  state.turnNo++;
+  if (state.turn === 'me'){
+    newTurn();
+  } else {
+    startEnemyTurn();
+  }
+  syncHud(); refreshPad();
+}
+
+function newTurn(){
+  rollDistance();
+  state.phase = 'input'; state.phaseT = 0;
+  state.me.pose = 'idle';
+  state.msg = '轮到你出手！'; state.msgT = 1.4;
+  state.me.mana = Math.min(state.me.maxMana, state.me.mana + MANA_REGEN);
+}
+
+/* 对手出手 */
+function startEnemyTurn(){
+  var cfg = aiCfg();
+  state.phase = 'enemyHold'; state.phaseT = T.enemyHold + cfg.hold;
+  state.foe.mana = Math.min(state.foe.maxMana, state.foe.mana + cfg.fRegen);
+  var plan = pickEnemyMove(state.foe, state.me);
+  if (!plan){
+    state.msg = '对手在攒气…'; state.msgT = 1.0;
+    logLine('对手 等一下');
+    state.enemyPlan = null;
+    return;
+  }
+  state.enemyPlan = plan;
+  state.msg = '对手要出手了！'; state.msgT = T.enemyHold + cfg.hold + T.prep;
+}
+
+/* AI 给一张卡打分（<=0 表示不出）；抽出来给测试钩子复用 */
+function enemyScore(sk, foe){
+  var score = sk.dmg;
+  if (sk.kind === 'heal' || sk.kind === 'bless'){
+    score = foe.hp < foe.maxHp * 0.5 ? 70 : 0;
+    if (foe.hp < foe.maxHp * 0.15 && (foe.hp > foe.maxHp * 0.05)) score += 30;
+    if (foe.hp > foe.maxHp * 0.85) score = 0;
+  }
+  if (sk.kind === 'guard') score = foe.hp < 250 ? 30 : 5;
+  if (foe.hp < foe.maxHp * 0.4 && (sk.kind === 'heal' || sk.kind === 'bless')) score += 60;
+  return score;
+}
+
+function pickEnemyMove(foe, me){
+  var pool = [];
+  // 优先：能打到的卡
+  for (var i = 0; i < state.foe.cards.length; i++){
+    var card = state.foe.cards[i];
+    var sk = skillOf(card);
+    if (!sk) continue;
+    if (foe.mana < sk.cost) continue;
+    var ok = canHit(sk);
+    if (!ok) continue;
+    var score = enemyScore(sk, foe);
+    if (score <= 0) continue;
+    pool.push({idx:i, card:card, sk:sk, score:score});
+  }
+  if (pool.length === 0) return null;
+  // 加一点随机，别太死板
+  pool.sort(function(a, b){ return (b.score + Math.random()*14) - (a.score + Math.random()*14); });
+  // 降难度：(1-smart) 的概率笨化出牌——一半只在前几张里挑，一半完全随机
+  var cfg = aiCfg();
+  var r = Math.random();
+  if (r > cfg.smart){
+    if (r > cfg.smart + (1 - cfg.smart) * 0.5){
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+    var top = Math.min(4, pool.length);
+    return pool[Math.floor(Math.random() * top)];
+  }
+  return pool[0];
+}
+
+function enemyCast(){
+  var plan = state.enemyPlan;
+  if (!plan){
+    state.phase = 'turnEnd'; state.phaseT = 0.5;
+    return;
+  }
+  state.foe.mana -= plan.sk.cost;
+  state.foe.pose = 'action';
+  state.pending = util2(plan);
+  state.phase = 'limb'; state.phaseT = T.limb;
+  state.msg = plan.sk.name + '！'; state.msgT = T.limb;
+  beep(300, .08, .04);
+}
+function util2(plan){ return {by:'foe', idx:plan.idx, card:plan.card, sk:plan.sk}; }
+
+function finishRound(){
+  if (state.over) return;
+  state.phase = 'over'; state.over = 1;
+  var win = state.foe.hp <= 0 && state.me.hp > 0;
+  var draw = state.foe.hp <= 0 && state.me.hp <= 0;
+  state.win = win;
+  mode = 'over';
+  syncHud();
+  ov.classList.remove('hide');
+  var allClear = win && curLvl >= 8;
+  var title = draw ? '🤝 一起倒下了' : (win ? (allClear ? '🏆 8 关全通！' : '🎉 第 ' + curLvl + ' 关通过！') : '😵 你被打倒了');
+  var line = draw ? '平局' : (win ? '打倒对手用了 ' + state.turnNo + ' 回合' : '对手还剩 ' + state.foe.hp + ' 血');
+  var tip, btnTxt, onNext;
+  if (win && !allClear){
+    tip = '第 ' + (curLvl + 1) + ' 关对手更聪明一点：出招更快、打得更狠。';
+    btnTxt = '进入第 ' + (curLvl + 1) + ' 关';
+    onNext = function(){ curLvl++; startGame(); };
+  } else if (allClear){
+    tip = '你已经打穿全部 8 关，是最强的卡王！';
+    btnTxt = '再从头打（第 1 关）';
+    onNext = function(){ curLvl = 1; startGame(); };
+  } else {
+    tip = '别灰心，这一关的对手还是老样子，再试一次！';
+    btnTxt = '再来一次（第 ' + curLvl + ' 关）';
+    onNext = function(){ startGame(); };
+  }
+  ovCard.innerHTML =
+    '<h1>' + title + '</h1>' +
+    '<h2>' + line + '</h2>' +
+    '<p>第 ' + curLvl + ' 关 · 回合：' + state.turnNo + ' · 金币 🪙 ' + state.coins + ' · 合成 ' + state.round + ' 次</p>' +
+    '<div class="tips">' + tip + '</div>' +
+    '<button class="btn" id="againBtn">' + btnTxt + '</button>';
+  var b = DOC.getElementById('againBtn');
+  if (b) b.onclick = onNext;
+}
+
+/* ===== 更新 ===== */
+function update(dt){
+  if (!state) return;
+  if (state.msgT > 0) state.msgT -= dt;
+  if (shake > 0) shake = Math.max(0, shake - dt);
+  updateFx(dt);
+  if (mode !== 'playing' || state.over) return;
+  tickStatus('me', dt);
+  tickStatus('foe', dt);
+  if (state.me.hp <= 0 || state.foe.hp <= 0){ finishRound(); return; }
+  state.time += dt;
+  state.phaseT -= dt;
+  var ph = state.phase;
+  if (ph === 'limb'){
+    if (state.phaseT <= 0) castPending();
+  } else if (ph === 'hit'){
+    if (state.phaseT <= 0) afterCast();
+  } else if (ph === 'dodge'){
+    if (state.phaseT <= 0) afterDodge();
+  } else if (ph === 'resolve'){
+    if (state.phaseT <= 0) afterDodge();
+  } else if (ph === 'turnEnd'){
+    if (state.phaseT <= 0) turnEnd();
+  } else if (ph === 'enemyHold'){
+    if (state.phaseT <= 0){
+      state.phase = 'prep'; state.phaseT = T.prep;
+    }
+  } else if (ph === 'prep'){
+    if (state.phaseT <= 0) enemyCast();
+  } else if (ph === 'input'){
+    // 回蓝在 newTurn 里一次给；想多回就点「等一下」
+  }
+}
+
+function updateFx(dt){
+  for (var i = state.balls.length - 1; i >= 0; i--){
+    var b = state.balls[i];
+    b.t += dt;
+    if (b.t >= b.life && !b.done){
+      b.done = true;
+      var toMe = !b.fromMe;
+      var mul = b.sk.kind === 'rain' ? 0.6 : (b.sk.kind === 'volley' ? 0.8 : 1);
+      if (b.sk.dist === 'mid' && state.distance >= 250) mul *= 0.6;
+      if (b.sk.dist === 'far' && state.distance >= 250) mul *= 1;
+      dealDamage(Math.round(b.sk.dmg * mul), toMe, b.sk);
+      markStatus(b.sk, toMe);
+      fxSpark(toMe ? PX : EX, GROUND - 90, b.color);
+    }
+    if (b.t >= b.life + 0.4) state.balls.splice(i, 1);
+  }
+  for (var f = state.fx.length - 1; f >= 0; f--){
+    var o = state.fx[f];
+    o.life -= dt;
+    if (o.kind === 'spark'){ o.x += o.vx * dt; o.y += o.vy * dt; o.vy += 700 * dt; }
+    if (o.life <= 0) state.fx.splice(f, 1);
+  }
+  for (var g = state.floats.length - 1; g >= 0; g--){
+    var t2 = state.floats[g];
+    t2.life -= dt; t2.y -= 34 * dt;
+    if (t2.life <= 0) state.floats.splice(g, 1);
+  }
+}
+
+/* ===== 小工具 ===== */
+var AC = null;
+function beep(freq, dur, vol){
+  try{
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.value = vol || .05;
+    o.connect(g); g.connect(AC.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.stop(AC.currentTime + dur);
+  }catch(e){}
+}
+function floatAt(x, y, txt, col){ if (!state) return; state.floats.push({x:x, y:y, txt:String(txt), color:col, life:.9, max:.9}); }
+function fxRing(x, y, r, col){ if (!state) return; state.fx.push({kind:'ring', x:x, y:y, r:r, color:col, life:.4, max:.4}); }
+function fxSlash(x, y, col){ if (!state) return; state.fx.push({kind:'slash', x:x, y:y, color:col, life:.28, max:.28}); }
+function fxBolt(x, y, col){ if (!state) return; state.fx.push({kind:'bolt', x:x, y:y, color:col, life:.4, max:.4, seed:Math.random()*100}); }
+function fxSpark(x, y, col){
+  if (!state) return;
+  for (var i = 0; i < 6; i++) state.fx.push({kind:'spark', x:x, y:y, vx:(Math.random()-.5)*280, vy:(Math.random()-.5)*280, color:col, life:.35, max:.35});
+}
+function flashMsg(t){ if (!state) return; state.msg = t; state.msgT = 1.2; }
+function logLine(t){
+  if (!state) return;
+  state.log.push(t);
+  if (state.log.length > 4) state.log.shift();
+}
+
+/* ===== 绘制 ===== */
+function rr(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawWorld(){
+  var g = ctx.createLinearGradient(0, 0, 0, GROUND);
+  g.addColorStop(0, '#241d44'); g.addColorStop(.55, '#3a2f66'); g.addColorStop(1, '#5a4b8c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND + 10);
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  for (var s = 0; s < 46; s++) ctx.fillRect((s * 173) % W, (s * 61) % 250, 2, 2);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(W - 110, 66, 32, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#241d44';
+  ctx.beginPath(); ctx.arc(W - 125, 56, 26, 0, Math.PI*2); ctx.fill();
+  // 远山
+  ctx.fillStyle = '#2d2552';
+  ctx.beginPath(); ctx.moveTo(0, GROUND);
+  for (var m = 0; m <= W; m += 120){
+    ctx.lineTo(m + 60, GROUND - 96 - ((m * 7) % 56));
+    ctx.lineTo(m + 120, GROUND);
+  }
+  ctx.closePath(); ctx.fill();
+  var gg = ctx.createLinearGradient(0, GROUND, 0, H);
+  gg.addColorStop(0, '#3b2f5c'); gg.addColorStop(1, '#201a38');
+  ctx.fillStyle = gg; ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 2;
+  for (var lx = 0; lx < W; lx += 54){
+    ctx.beginPath(); ctx.moveTo(lx, GROUND); ctx.lineTo(lx - 22, H); ctx.stroke();
+  }
+}
+
+function drawFighter(x, face, who, a, moving){
+  var me = who === 'me';
+  ctx.save();
+  ctx.translate(x, GROUND);
+  ctx.globalAlpha = .3; ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(0, 2, 27, 7, 0, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = 1;
+  var bob = Math.sin(state ? state.time * 3 : 0) * 2;
+  if (a.hurt > 0) ctx.translate((Math.random()-.5) * 6, 0);
+  ctx.translate(0, bob);
+  if (a.shield > 0){
+    ctx.save(); ctx.globalAlpha = .3 + Math.sin((state ? state.time : 0) * 10) * .1;
+    ctx.strokeStyle = '#b8c4e0'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(0, -58, 56, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+  }
+  if (a.frozen > 0){
+    ctx.save(); ctx.globalAlpha = .35; ctx.fillStyle = '#9fe6ff';
+    rr(-30, -130, 60, 130, 18); ctx.fill(); ctx.restore();
+  }
+  var skin = me ? '#4f86e8' : '#e06a5a';
+  var skin2 = me ? '#3a5f9e' : '#b04a3c';
+  ctx.strokeStyle = skin2; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  // 腿
+  ctx.beginPath(); ctx.moveTo(-6, -46); ctx.lineTo(-13, -2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, -46); ctx.lineTo(13, -2); ctx.stroke();
+  // 身体
+  ctx.fillStyle = a.hurt > 0 ? '#ffffff' : skin;
+  rr(-19, -98, 38, 54, 12); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(-19, -98, 38, 15, 8); ctx.fill();
+  // 披风
+  ctx.fillStyle = me ? '#e8443a' : '#6b3fc8';
+  ctx.beginPath();
+  ctx.moveTo(-face * 14, -96);
+  ctx.lineTo(-face * 36, -24 + Math.sin((state ? state.time : 0)*4)*3);
+  ctx.lineTo(-face * 4, -32);
+  ctx.closePath(); ctx.fill();
+  // 手臂
+  var act = a.pose === 'action';
+  ctx.strokeStyle = skin; ctx.lineWidth = 9;
+  var hx = act ? face * 46 : face * 24, hy = act ? -78 : -58;
+  ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(hx, hy); ctx.stroke();
+  ctx.fillStyle = '#ffe0b8';
+  ctx.beginPath(); ctx.arc(hx, hy, 8, 0, Math.PI*2); ctx.fill();
+  // 头
+  ctx.beginPath(); ctx.arc(0, -114, 19, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = me ? '#c9d2e8' : '#4a3a6a';
+  ctx.beginPath(); ctx.arc(0, -116, 20, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = me ? '#ffd23a' : '#c77dff'; ctx.fillRect(-2, -140, 4, 11);
+  ctx.fillStyle = '#22314f';
+  ctx.beginPath(); ctx.arc(face * 7 - 4, -116, 3, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(face * 7 + 5, -116, 3, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+  // 血条
+  var bw = 150, bx = x - bw/2, by = GROUND - 172;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(bx - 2, by - 2, bw + 4, 12, 6); ctx.fill();
+  ctx.fillStyle = me ? '#7dff8a' : '#ff8f8f';
+  var w2 = bw * Math.max(0, a.hp / a.maxHp);
+  if (w2 > 0){ rr(bx, by, Math.max(4, w2), 8, 4); ctx.fill(); }
+  ctx.font = '900 15px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#fff';
+  ctx.fillText((me ? '你 ' : '对手 ') + Math.round(a.hp), x, by - 6);
+}
+
+function drawBalls(){
+  if (!state) return;
+  for (var i = 0; i < state.balls.length; i++){
+    var b = state.balls[i];
+    var from = b.fromMe ? PX + 50 : EX - 50;
+    var to = b.fromMe ? EX : PX;
+    var p = Math.min(1, b.t / Math.max(0.1, b.life));
+    var bx = from + (to - from) * p;
+    var by = GROUND - 96 - Math.sin(p * Math.PI) * (b.big ? 70 : 34);
+    ctx.save();
+    ctx.globalAlpha = b.done ? Math.max(0, 1 - (b.t - b.life) / 0.4) : 1;
+    ctx.globalAlpha *= .45;
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.arc(bx, by, b.big ? 26 : 18, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = b.done ? Math.max(0, 1 - (b.t - b.life) / 0.4) : 1;
+    ctx.beginPath(); ctx.arc(bx, by, b.big ? 16 : 11, 0, Math.PI*2); ctx.fill();
+    ctx.font = (b.big ? 26 : 18) + 'px ' + EMOJI;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.emoji || '•', bx, by);
+    ctx.restore();
+  }
+}
+
+function drawFx(){
+  if (!state) return;
+  for (var i = 0; i < state.fx.length; i++){
+    var f = state.fx[i];
+    var a = Math.max(0, f.life / f.max);
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (f.kind === 'spark'){
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, Math.PI*2); ctx.fill();
+    } else if (f.kind === 'ring'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 - a * 0.5), -Math.PI * 0.15, Math.PI * 1.15); ctx.stroke();
+    } else if (f.kind === 'slash'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 12; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 56 * (1 - a*.3), -1, 1); ctx.stroke();
+    } else if (f.kind === 'bolt'){
+      ctx.strokeStyle = f.color; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(f.x, 0);
+      var sd = f.seed || 1;
+      for (var z = 1; z <= 8; z++){
+        ctx.lineTo(f.x + Math.sin(sd + z * 2.3) * 26, (f.y - 60) / 8 * z);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (var g = 0; g < state.floats.length; g++){
+    var t = state.floats[g];
+    var al = Math.max(0, Math.min(1, t.life / t.max * 1.6));
+    ctx.save();
+    ctx.globalAlpha = al;
+    ctx.font = '900 22px ' + FONT;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.6)';
+    ctx.strokeText(t.txt, t.x, t.y);
+    ctx.fillStyle = t.color; ctx.fillText(t.txt, t.x, t.y);
+    ctx.restore();
+  }
+}
+
+function drawTopInfo(){
+  if (!state) return;
+  // 中上：距离
+  var dtxt = distText(state.distance);
+  ctx.save();
+  ctx.font = '900 19px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(W/2 - 130, 8, 260, 34, 12); ctx.fill();
+  ctx.fillStyle = '#ffd23a';
+  ctx.fillText('距离：' + dtxt + '（' + state.distance + '）', W/2, 15);
+  ctx.restore();
+  // 回合数
+  ctx.save();
+  ctx.font = '900 15px ' + FONT;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(255,255,255,.65)';
+  ctx.fillText('第 ' + state.turnNo + ' 回合', 16, 16);
+  ctx.restore();
+  // 蓝
+  var me = state.me;
+  ctx.save();
+  ctx.font = '900 15px ' + FONT;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  var mx = 16, my = 40;
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; rr(mx - 4, my - 4, 190, 26, 9); ctx.fill();
+  ctx.fillStyle = '#8fd4ff'; ctx.fillText('🔵 ' + Math.round(me.mana), mx, my);
+  ctx.fillStyle = 'rgba(255,255,255,.2)'; rr(mx + 52, my + 4, 124, 10, 5); ctx.fill();
+  ctx.fillStyle = '#8fd4ff'; rr(mx + 52, my + 4, Math.max(3, 124 * me.mana / me.maxMana), 10, 5); ctx.fill();
+  ctx.restore();
+  // 状态图标
+  function statIcons(a, x){
+    var line = [];
+    if (a.shield > 0) line.push('🛡️' + Math.ceil(a.shield));
+    if (a.frozen > 0) line.push('❄️' + Math.ceil(a.frozen));
+    if (a.burn > 0) line.push('🔥' + Math.ceil(a.burn));
+    if (!line.length) return;
+    ctx.save();
+    ctx.font = '900 16px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(line.join(' '), x, GROUND - 200);
+    ctx.restore();
+  }
+  statIcons(state.me, PX); statIcons(state.foe, EX);
+}
+
+function drawPrompt(){
+  if (!state) return;
+  if (!(state.msgT > 0)) return;
+  var a = Math.min(1, state.msgT * 2);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = '900 24px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var tw = ctx.measureText(state.msg).width + 40;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; rr(W/2 - tw/2, 92, tw, 44, 14); ctx.fill();
+  ctx.fillStyle = '#ffd23a'; ctx.fillText(state.msg, W/2, 115);
+  ctx.restore();
+}
+
+function drawLog(){
+  if (!state) return;
+  ctx.save();
+  ctx.font = '900 14px ' + FONT;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  for (var i = 0; i < state.log.length; i++){
+    ctx.globalAlpha = .35 + i * 0.16;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(state.log[i], 16, GROUND + 12 + i * 20);
+  }
+  ctx.restore();
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random()-.5) * 10 * shake, (Math.random()-.5) * 10 * shake);
+  drawWorld();
+  if (state){
+    drawFighter(PX, 1, 'me', state.me, false);
+    drawFighter(EX, -1, 'foe', state.foe, false);
+    drawBalls();
+    drawFx();
+    drawTopInfo();
+    drawPrompt();
+    drawLog();
+    drawCards();
+  }
+  ctx.restore();
+}
+
+/* ===== 顶部数字 ===== */
+var myHpTxt = DOC.getElementById('myHpTxt'), myHpBar = DOC.getElementById('myHpBar');
+var enHpTxt = DOC.getElementById('enHpTxt'), enHpBar = DOC.getElementById('enHpBar');
+var coinTxt = DOC.getElementById('coinTxt'), whoEl = DOC.getElementById('who');
+var manaTxt = DOC.getElementById('manaTxt');
+var lvlTxt = DOC.getElementById('lvlTxt');
+var ov = DOC.getElementById('ov'), ovCard = DOC.getElementById('ovCard');
+
+function syncHud(){
+  if (!state) return;
+  myHpTxt.textContent = Math.round(state.me.hp);
+  enHpTxt.textContent = Math.round(state.foe.hp);
+  myHpBar.style.width = Math.max(0, state.me.hp / state.me.maxHp * 100) + '%';
+  enHpBar.style.width = Math.max(0, state.foe.hp / state.foe.maxHp * 100) + '%';
+  coinTxt.textContent = state.coins;
+  if (lvlTxt) lvlTxt.textContent = '第 ' + (state.lvl || curLvl) + ' 关';
+  if (manaTxt) manaTxt.textContent = Math.round(state.me.mana);
+  if (whoEl){
+    var mine = state.turn === 'me' && !state.over;
+    whoEl.textContent = mine ? '🟢 你打' : '🔴 对手打';
+    whoEl.className = mine ? 'you' : '';
+  }
+  refreshPad();
+}
+
+/* ===== 卡片：画在画布下缘，点一下出招，拖到另一张上合成 ===== */
+var CARD_W = 118, CARD_H = 86, CARD_GAP = 10, CARD_Y = 520;
+var CARD_X0 = (W - (CARD_W * SLOTS + CARD_GAP * (SLOTS - 1))) / 2;
+var drag = null, hoverCard = -1;
+
+function refreshPad(){}   // 电脑版卡片画在画布上，没有 DOM 卡栏
+
+function cardRect(i){
+  return { x: CARD_X0 + i * (CARD_W + CARD_GAP), y: CARD_Y, w: CARD_W, h: CARD_H };
+}
+function cardAt(x, y){
+  for (var i = 0; i < SLOTS; i++){
+    var r = cardRect(i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y - 10 && y <= r.y + r.h + 6) return i;
+  }
+  return -1;
+}
+function toCanvas(ev){
+  var r = cv.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) / Math.max(1, r.width) * W,
+           y: (ev.clientY - r.top) / Math.max(1, r.height) * H };
+}
+function drawCards(){
+  if (!state) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,8,24,.55)';
+  ctx.fillRect(0, CARD_Y - 16, W, H - CARD_Y + 16);
+  for (var i = 0; i < SLOTS; i++) drawCard(i);
+  if (drag){
+    var sk = skillOf(state.cards[drag.from]);
+    ctx.globalAlpha = .92;
+    ctx.fillStyle = '#3a3160';
+    ctx.strokeStyle = '#ffd23a';
+    ctx.lineWidth = 3;
+    rr(drag.x - CARD_W/2, drag.y - CARD_H/2, CARD_W, CARD_H, 12);
+    ctx.fill(); ctx.stroke();
+    if (sk){
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '24px ' + EMOJI;
+      ctx.fillText(sk.emoji, drag.x, drag.y - 14);
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 14px ' + FONT;
+      ctx.fillText(sk.name, drag.x, drag.y + 18);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+function drawCard(i){
+  var r = cardRect(i);
+  var card = state.cards[i];
+  var sk = skillOf(card);
+  var mine = state.turn === 'me' && state.phase === 'input' && !state.over;
+  var prob = mine ? cardProblem(i) : null;
+  var combo = !!(card && card.comboKey);
+  ctx.save();
+  if (hoverCard === i && drag && drag.from !== i) ctx.translate(0, -8);
+  var bg = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+  bg.addColorStop(0, combo ? '#4a2f7a' : '#332c56');
+  bg.addColorStop(1, combo ? '#2a1a4a' : '#242036');
+  ctx.fillStyle = bg;
+  rr(r.x, r.y, r.w, r.h, 12); ctx.fill();
+  ctx.strokeStyle = prob ? '#5a5470' : (mine ? '#ffd23a' : (combo ? '#c77dff' : '#4b4277'));
+  ctx.lineWidth = 3;
+  rr(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+  if (sk){
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '22px ' + EMOJI;
+    ctx.fillText(sk.emoji, r.x + 8, r.y + 24);
+    ctx.fillStyle = combo ? '#e0b8ff' : '#fff';
+    ctx.font = '900 14px ' + FONT;
+    ctx.fillText(sk.name, r.x + 40, r.y + 23);
+    ctx.font = '900 11px ' + FONT;
+    ctx.fillStyle = state.me.mana >= sk.cost ? '#8fd4ff' : '#ff7b7b';
+    var rt = cardRangeText(sk);
+    ctx.fillText('🔵' + sk.cost + (sk.dmg > 0 ? ' ⚔' + sk.dmg : '') + (rt ? ' ·' + rt : ''), r.x + 8, r.y + 48);
+    if (prob && prob !== 'none'){
+      ctx.fillStyle = '#ffb03a';
+      ctx.fillText(prob, r.x + 8, r.y + 68);
+    }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  ctx.font = '900 11px sans-serif';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillText(String(i + 1), r.x + r.w - 8, r.y + 6);
+  ctx.restore();
+}
+
+/* ===== 绑定：鼠标拖卡合成、点卡出招；键盘 1~8 出卡、空格等一下 ===== */
+cv.addEventListener('pointerdown', function(ev){
+  ev.preventDefault();
+  if (mode !== 'playing' || !state || state.over) return;
+  var p = toCanvas(ev);
+  var idx = cardAt(p.x, p.y);
+  if (idx < 0 || !state.cards[idx]) return;
+  drag = { from: idx, x: p.x, y: p.y, sx: p.x, sy: p.y, moved: false };
+  hoverCard = -1;
+  try{ cv.setPointerCapture(ev.pointerId); }catch(e){}
+});
+cv.addEventListener('pointermove', function(ev){
+  if (!drag) return;
+  ev.preventDefault();
+  var p = toCanvas(ev);
+  drag.x = p.x; drag.y = p.y;
+  if (Math.abs(p.x - drag.sx) + Math.abs(p.y - drag.sy) > 10) drag.moved = true;
+  var over = cardAt(p.x, p.y);
+  hoverCard = (over >= 0 && over !== drag.from) ? over : -1;
+});
+function endDrag(ev){
+  if (!drag) return;
+  var cancelled = ev && ev.type === 'pointercancel';
+  var p = (cancelled || !ev) ? { x: drag.x, y: drag.y } : toCanvas(ev);
+  var moved = drag.moved, from = drag.from;
+  var over = cardAt(p.x, p.y);
+  drag = null; hoverCard = -1;
+  if (cancelled) return;
+  if (moved){
+    if (over >= 0 && over !== from) mergeCards(from, over);
+  } else {
+    tryPlay(from);
+  }
+}
+cv.addEventListener('pointerup', function(ev){ ev.preventDefault(); endDrag(ev); });
+cv.addEventListener('pointercancel', function(ev){ endDrag(ev); });
+DOC.addEventListener('pointerup', function(ev){ if (drag) endDrag(ev); });
+DOC.addEventListener('pointercancel', function(ev){ if (drag) endDrag(ev); });
+DOC.addEventListener('keydown', function(e){
+  var k = (e.key || '').toLowerCase();
+  if (k >= '1' && k <= '8'){
+    e.preventDefault();
+    tryPlay(parseInt(k, 10) - 1);
+    return;
+  }
+  if (k === ' ' || k === 'enter'){
+    e.preventDefault();
+    if (mode === 'playing'){
+      if (k === ' ') passTurn();
+    } else {
+      var b = DOC.getElementById('startBtn') || DOC.getElementById('againBtn');
+      if (b && b.onclick) b.onclick();
+    }
+  }
+});
+
+function tryPlay(idx){
+  if (!state) return;
+  if (state.turn !== 'me' || state.phase !== 'input'){
+    flashMsg(state.turn !== 'me' ? '对手出手呢，等一下' : '等这招放完');
+    return;
+  }
+  playCard(idx);
+}
+
+function mergeCards(from, to){
+  if (!state) return false;
+  var a = state.cards[from], b = state.cards[to];
+  if (!a || !b) return false;
+  var at = a.comboKey || a.type, bt = b.comboKey || b.type;
+  var combo = comboOf(at, bt);
+  if (!combo){
+    flashMsg('这两张合不了…');
+    beep(130, .12, .05);
+    return false;
+  }
+  var key = comboKey(at, bt);
+  state.cards[from] = {type:at};
+  state.cards[to] = {type:at, skill:combo, comboKey:key, a:at, b:bt, fromIdx:from};
+  state.coins += 3;
+  state.round++;
+  flashMsg('合成 ' + combo.name + '！');
+  beep(820, .14, .05);
+  syncHud();
+  refreshPad();
+  return true;
+}
+
+/* ===== 重新开始 / 菜单 ===== */
+function showMenu(){
+  mode = 'menu';
+  if (ov) ov.classList.remove('hide');
+  if (!ovCard) return;
+  ovCard.innerHTML =
+    '<h1>🃏 技能卡大战</h1>' +
+    '<p>电脑版 · 8 关越打越强 · 站着轮流出手，谁先被打倒谁输</p>' +
+    '<div class="tips">' +
+      '<b>① 轮流出手</b>：你先出一张卡，对手再出一张<br>' +
+      '<b>② 数字键 1~8</b>：按几号就出哪张卡<br>' +
+      '<b>③ 合组合技</b>：鼠标把一张卡拖到另一张卡上松手<br>' +
+      '<b>④ 看距离</b>：每回合两人距离会变，打不到会提示<br>' +
+      '<b>⑤ 不想出</b>：按空格「等一下」，多回一点蓝' +
+    '</div>' +
+    '<p class="line">💚回春 🛡️铁盾 只能对自己用；👊猛拳 只能贴身打</p>' +
+    '<p>比如 <b>👊猛拳</b> 拖到 <b>🔥火球</b> 上 = <b>火焰拳</b></p>' +
+    '<button class="btn" id="startBtn">开始对打</button>';
+  var b = DOC.getElementById('startBtn');
+  if (b) b.onclick = function(){ curLvl = 1; startGame(); };
+}
+
+/* ===== 主循环 ===== */
+function loop(now){
+  if (!lastT) lastT = now;
+  var dt = (now - lastT) / 1000;
+  lastT = now;
+  if (dt > 0.06) dt = 0.06;      // 卡顿时不要一下跳太多
+  if (dt < 0) dt = 0;
+  try{ update(dt); }catch(e){}
+  try{ draw(); }catch(e){}
+  requestAnimationFrame(loop);
+}
+
+/* ===== 测试钩子 ===== */
+window.__game = function(){ return state; };
+window.__mode = function(){ return mode; };
+window.__step = function(secs){
+  var n = Math.round((secs || 1) * 60);
+  for (var i = 0; i < n; i++) update(1/60);
+  return snapshot();
+};
+function snapshot(){
+  if (!state) return 'no-state';
+  return JSON.stringify({
+    mode:mode, phase:state.phase, turn:state.turn, turnNo:state.turnNo,
+    myHp:Math.round(state.me.hp), foeHp:Math.round(state.foe.hp),
+    mana:Math.round(state.me.mana), dist:state.distance,
+    cards:state.cards.map(function(c){ return c ? (c.comboKey || c.type) : null; }),
+    over:state.over, lvl:curLvl
+  });
+}
+window.__play = function(i){ var r = playCard(i); return JSON.stringify({ok:r, s:snapshot()}); };
+window.__pass = function(){ passTurn(); return snapshot(); };
+window.__merge = function(a, b){ var r = mergeCards(a, b); return JSON.stringify({ok:r, s:snapshot()}); };
+window.__cards = function(){ return state ? state.cards.map(function(c){ return c ? (c.comboKey || c.type) : null; }) : []; };
+window.__setCard = function(i, t){
+  if (!state) return;
+  state.cards[i] = t ? {type:t} : null;
+  refreshPad();
+};
+window.__comboOf = function(a, b){ var c = comboOf(a, b); return c ? c.name : null; };
+window.__comboList = function(){ return Object.keys(COMBOS); };
+window.__skill = function(t){ return SKILLS[t] || null; };
+window.__canHit = function(t){ var sk = SKILLS[t]; return sk ? canHit(sk) : null; };
+window.__setDist = function(d){ if (state) state.distance = d; return state ? state.distance : 0; };
+window.__mana = function(v){ if (state) state.me.mana = v; syncHud(); return state ? state.me.mana : 0; };
+window.__padText = function(){
+  if (!state) return '';
+  return state.cards.map(function(c){ var sk = skillOf(c); return sk ? sk.name : ''; }).join('|');
+};
+window.__padCount = function(){ return state ? state.cards.length : 0; };
+window.__cast = function(i){ return window.__play(i); };
+window.__tap = function(idx){ tryPlay(idx); return snapshot(); };
+window.__start = function(lvl){ if (lvl) curLvl = Math.max(1, Math.min(8, lvl|0)); startGame(); return curLvl; };
+window.__lvl = function(){ return curLvl; };
+window.__setLvl = function(n){
+  curLvl = Math.max(1, Math.min(8, n | 0));
+  if (state){ state.lvl = curLvl; state.foe.mana = Math.min(state.foe.maxMana, aiCfg().fMana); }
+  syncHud();
+  return curLvl;
+};
+window.__aiInfo = function(){
+  var c = aiCfg();
+  return JSON.stringify({lvl:curLvl, smart:c.smart, dmg:c.dmg, hold:c.hold, fMana:c.fMana, fRegen:c.fRegen});
+};
+/* AI 选卡探针：返回 AI 这一手选的卡和理论最优卡，用来测最优出牌率 */
+window.__aiProbe = function(){
+  if (!state) return null;
+  var best = null, bestScore = -1;
+  for (var i = 0; i < state.foe.cards.length; i++){
+    var sk = skillOf(state.foe.cards[i]);
+    if (!sk || state.foe.mana < sk.cost || !canHit(sk)) continue;
+    var s = enemyScore(sk, state.foe);
+    if (s > bestScore){ bestScore = s; best = sk; }
+  }
+  if (!best) return null;
+  var plan = pickEnemyMove(state.foe, state.me);
+  return JSON.stringify({
+    picked: plan ? plan.sk.name : null,
+    best: best.name,
+    pickedScore: plan ? plan.score : -1,
+    bestScore: bestScore,
+    optimal: !!plan && plan.score === bestScore
+  });
+};
+/* 我方出牌选项（固定脚本模拟用）：每张卡的消耗/伤害/能否打到/蓝够不够 */
+window.__myOptions = function(){
+  if (!state) return '[]';
+  var out = [];
+  for (var i = 0; i < state.cards.length; i++){
+    var c = state.cards[i];
+    if (!c){ out.push(null); continue; }
+    var sk = skillOf(c);
+    if (!sk){ out.push(null); continue; }
+    out.push({i:i, name:sk.name, cost:sk.cost, dmg:sk.dmg || 0, kind:sk.kind || '', canHit:!!canHit(sk), afford:state.me.mana >= sk.cost});
+  }
+  return JSON.stringify(out);
+};
+/* 伤害打折探针：模拟 AI 打我 amount 点，返回实际掉血 */
+window.__dmgProbe = function(amount){
+  if (!state) return null;
+  var h0 = state.me.hp;
+  dealDamage(amount | 0, true, null);
+  return JSON.stringify({lost: h0 - state.me.hp, hp: Math.round(state.me.hp)});
+};
+
+/* ===== 启动 ===== */
+showMenu();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

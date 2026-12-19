@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>宝可梦大冒险</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    background:radial-gradient(circle at 50% 0%,#ffe9b8 0%,#ffd27a 45%,#ffb44d 100%)}
+  body{display:flex;align-items:center;justify-content:center}
+  #wrap{width:min(97vw,920px);display:flex;flex-direction:column;gap:8px}
+  #hud{display:flex;align-items:center;gap:10px;background:#fffdf2;border-radius:16px;
+    padding:7px 12px;box-shadow:0 5px 0 rgba(90,60,20,.22);font-weight:800;color:#7a4a00}
+  #dex{font-size:16px}
+  #team{font-size:15px;margin-left:auto;color:#a05a00}
+  #stage{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 8px 0 rgba(90,60,20,.3)}
+  canvas{display:block;width:100%;height:auto;touch-action:none;cursor:pointer}
+  #acts{display:none;grid-template-columns:repeat(3,1fr);gap:6px}
+  #acts.on{display:grid}
+  .act{border:none;border-radius:14px;padding:11px 4px;font-size:15px;font-weight:800;
+    color:#fff;cursor:pointer;font-family:inherit;box-shadow:0 5px 0 rgba(0,0,0,.22);line-height:1.25}
+  .act:active{transform:translateY(2px);box-shadow:0 3px 0 rgba(0,0,0,.22)}
+  .act small{display:block;font-size:11px;font-weight:700;opacity:.85}
+  .act.m0{background:#f5c518;color:#5a3d00;box-shadow:0 5px 0 #c39a00}
+  .act.m1{background:#e4572e;box-shadow:0 5px 0 #b23e1c}
+  .act.m2{background:#8e6bd8;box-shadow:0 5px 0 #6b4fae}
+  .act.heal{background:#57b34a;box-shadow:0 5px 0 #3f8a35}
+  .act.ball{background:#5b8ff9;box-shadow:0 5px 0 #3f66bb}
+  .act.swap{background:#8e6bd8;box-shadow:0 5px 0 #6b4fae}
+  .act:disabled{filter:grayscale(.7);opacity:.6}
+  #teamBar{display:none;flex-wrap:wrap;gap:6px;justify-content:center}
+  #teamBar.on{display:flex}
+  #teamBar button{border:2px solid #c9a86b;background:#fffdf2;border-radius:12px;padding:4px 10px;
+    font-size:15px;font-weight:800;color:#7a4a00;font-family:inherit;cursor:pointer}
+  #teamBar button.now{border-color:#e4572e;background:#ffe9b8}
+  #teamBar button.faint{opacity:.4}
+  #tip{font-size:15px;font-weight:700;color:#6b4400;text-align:center;
+    background:rgba(255,255,255,.6);border-radius:12px;padding:6px 10px}
+  .ov{position:absolute;inset:0;background:rgba(40,25,5,.6);display:flex;
+    align-items:center;justify-content:center;backdrop-filter:blur(3px);z-index:5}
+  .ov.hide{display:none}
+  .card{background:#fffdf2;border-radius:22px;padding:22px 28px;text-align:center;
+    box-shadow:0 10px 0 rgba(0,0,0,.2);max-width:90%;max-height:94%;overflow:auto}
+  .card h2{margin:0 0 6px;font-size:27px;color:#c05a00}
+  .card p{margin:0 0 16px;font-size:16px;color:#6b5230;line-height:1.6}
+  .btn{border:none;border-radius:16px;padding:12px 30px;font-size:19px;font-weight:800;
+    color:#fff;background:#f5a623;box-shadow:0 5px 0 #c8841a;cursor:pointer;font-family:inherit}
+  @media (max-width:640px){
+    #wrap{width:100vw;gap:5px}
+    #hud{font-size:13px;padding:6px 8px;border-radius:12px}
+    #dex,#team{font-size:12px}
+    #acts{gap:4px}
+    .act{font-size:12px;padding:8px 2px;border-radius:9px}
+    .act small{font-size:10px}
+    #teamBar button{font-size:13px;padding:3px 7px}
+    #tip{font-size:12px;padding:4px 8px}
+    .card h2{font-size:20px}
+    .card p{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <span id="dex">📖 图鉴 0/12</span>
+    <span id="team">队伍：⚡皮卡丘</span>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay" class="ov hide">
+      <div class="card">
+        <h2 id="ovTitle">通关啦！</h2>
+        <p id="ovText"></p>
+        <button class="btn" id="againBtn">再玩一次</button>
+      </div>
+    </div>
+  </div>
+  <div id="teamBar"></div>
+  <div id="acts">
+    <button class="act m0" data-a="0">⚡ 电击<small>必中</small></button>
+    <button class="act m1" data-a="1">💢 撞击<small>必中</small></button>
+    <button class="act m2" data-a="2">✨ 强化<small>必中</small></button>
+    <button class="act heal" data-a="heal">💚 回复</button>
+    <button class="act ball" data-a="ball">🔴 精灵球</button>
+    <button class="act swap" data-a="swap">🔄 换下一只</button>
+  </div>
+  <div id="tip">按住鼠标（或点一下）让小人跑过去；追到野生的宝可梦就开打，先打弱再扔球抓它！被抓到后点下面的队伍栏换它上场；宝可梦倒下会休息一回合，然后满血复活。</div>
+</div>
+<script>
+(function(){
+"use strict";
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var W = 900, H = 560;
+cv.width = W; cv.height = H;
+var EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+
+var SPECIES = [
+  {name:'妙蛙种子', emoji:'🌱', sprite:'🌱', type:'草', hp:48,  maxHp:48,  atk:11.5, sp:15, col:'#7bc96f'},
+  {name:'小火龙',   emoji:'🔥', sprite:'😼', type:'火', hp:50,  maxHp:50,  atk:12.5, sp:16, col:'#ff8a5c'},
+  {name:'杰尼龟',   emoji:'💧', sprite:'🐢', type:'水', hp:58,  maxHp:58,  atk:12, sp:16, col:'#6fb7ff'},
+  {name:'波波',     emoji:'🐦', sprite:'🐦', type:'飞行', hp:60,  maxHp:60,  atk:12, sp:17, col:'#c8a97a'},
+  {name:'小拉达',   emoji:'🐭', sprite:'🐭', type:'普通', hp:62,  maxHp:62,  atk:13, sp:18, col:'#b9a0d8'},
+  {name:'胖丁',     emoji:'🎈', sprite:'🎈', type:'普通', hp:82,  maxHp:82,  atk:14, sp:18, col:'#ffa8c5'},
+  {name:'卡蒂狗',   emoji:'🐕', sprite:'🐕', type:'火', hp:78,  maxHp:78,  atk:16, sp:19, col:'#f0a23c'},
+  {name:'绿毛虫',   emoji:'🐛', sprite:'🐛', type:'虫', hp:38,  maxHp:38,  atk:9.5, sp:13, col:'#8fd36a'},
+  {name:'皮卡丘',   emoji:'⚡', sprite:'🐭⚡', type:'电', hp:90,  maxHp:90,  atk:16.5, sp:20, col:'#f5c518'},
+  {name:'走路草',   emoji:'🌿', sprite:'🌿', type:'草', hp:70,  maxHp:70,  atk:14.5, sp:18, col:'#9bcf5a'},
+  {name:'六尾',     emoji:'🦊', sprite:'🦊', type:'火', hp:64,  maxHp:64,  atk:15.5, sp:19, col:'#ff9a3c'},
+  {name:'大岩蛇',   emoji:'🪨', sprite:'🐍', type:'岩石', hp:105, maxHp:105, atk:15, sp:11, col:'#b0a08a'}
+];
+
+// 每只宝可梦的三个招式（倍率、命中率、特效类型）
+var MOVES = {
+  '妙蛙种子': [{n:'🌿 藤鞭', et:'草', t:'grass', k:.85, acc:.95},{n:'🍃 飞叶快刀', et:'草', t:'leaf', k:1.25, acc:.78},{n:'💢 撞击', et:'普通', t:'hit', k:.55, acc:1}],
+  '小火龙':   [{n:'🐾 抓', et:'普通', t:'claw', k:.8, acc:.98},{n:'🔥 火花', et:'火', t:'fire', k:1.05, acc:.9},{n:'🐉 龙之怒', et:'龙', t:'dragon', k:1.35, acc:.75}],
+  '杰尼龟':   [{n:'💧 水枪', et:'水', t:'water', k:.9, acc:.95},{n:'🫧 泡沫', et:'水', t:'bubble', k:1.15, acc:.85},{n:'🦷 咬住', et:'恶', t:'bite', k:.75, acc:.95}],
+  '波波':     [{n:'🌪️ 起风', et:'飞行', t:'wind', k:.9, acc:.95},{n:'⚡ 电光一闪', et:'普通', t:'dash', k:.65, acc:1},{n:'🪶 翅膀攻击', et:'飞行', t:'wing', k:1.2, acc:.82}],
+  '小拉达':   [{n:'💢 撞击', et:'普通', t:'hit', k:.8, acc:1},{n:'⚡ 电光一闪', et:'普通', t:'dash', k:.65, acc:1},{n:'🦷 咬住', et:'恶', t:'bite', k:1.2, acc:.85}],
+  '胖丁':     [{n:'👋 拍击', et:'普通', t:'hit', k:.85, acc:.95},{n:'🎵 唱歌', et:'普通', t:'sing', k:.7, acc:.9},{n:'⚖️ 身体重压', et:'普通', t:'press', k:1.3, acc:.75}],
+  '卡蒂狗':   [{n:'🔥 火花', et:'火', t:'fire', k:.95, acc:.92},{n:'🌀 火焰轮', et:'火', t:'wheel', k:1.3, acc:.78},{n:'🦷 咬住', et:'恶', t:'bite', k:.8, acc:.95}],
+  '绿毛虫':   [{n:'💢 撞击', t:'hit', k:.8, acc:1},{n:'🧵 吐丝', et:'虫', t:'silk', k:.7, acc:.95},{n:'🐛 虫咬', et:'虫', t:'bug', k:1.15, acc:.88}],
+  '皮卡丘':   [{n:'⚡ 电击', et:'电', t:'thunder', k:.95, acc:.95},{n:'🌩️ 十万伏特', et:'电', t:'volt', k:1.4, acc:.72},{n:'⚡ 电光一闪', et:'普通', t:'dash', k:.7, acc:1}],
+  '走路草':   [{n:'🌿 吸取', et:'草', t:'drain', k:.7, drain:true, acc:.95},{n:'🍃 飞叶快刀', t:'leaf', k:1.25, acc:.78},{n:'💤 睡眠粉', et:'草', t:'sleep', k:.6, acc:.9}],
+  '六尾':     [{n:'🔥 火花', t:'fire', k:.95, acc:.92},{n:'🌋 喷射火焰', et:'火', t:'flame', k:1.3, acc:.78},{n:'👻 鬼火', et:'火', t:'ghost', k:1.1, acc:.85}],
+  '大岩蛇':   [{n:'💢 撞击', et:'普通', t:'hit', k:.85, acc:.95},{n:'🪨 落石', et:'岩石', t:'rock', k:1.35, acc:.75},{n:'🪢 绑紧', et:'普通', t:'bind', k:.9, acc:.9}]
+};
+function newMon(sp){
+  return {name:sp.name, emoji:sp.emoji, sprite:sp.sprite, type:sp.type, mag:sp.hp, hp:sp.hp, maxHp:sp.hp, atk:sp.atk, sp:sp.sp, col:sp.col,
+    moves: MOVES[sp.name]};
+}
+
+/* ===== 属性克制（差距小一点，1.5 倍克制 / 0.7 倍被克） ===== */
+var TYPE_CHART = {
+  '火':   {'草':1.5, '虫':1.5, '水':0.7, '火':0.7, '岩石':0.7},
+  '水':   {'火':1.5, '岩石':1.5, '草':0.7, '水':0.7},
+  '草':   {'水':1.5, '岩石':1.5, '火':0.7, '草':0.7, '虫':0.7, '飞行':0.7},
+  '电':   {'水':1.5, '飞行':1.5, '草':0.7, '电':0.7},
+  '岩石': {'火':1.5, '飞行':1.5, '草':0.7},
+  '飞行': {'草':1.5, '虫':1.5, '电':0.7, '岩石':0.7},
+  '虫':   {'草':1.5, '火':0.7, '飞行':0.7, '岩石':0.7},
+  '龙':   {'龙':1.5},
+  '恶':   {'虫':0.7}
+};
+function typeMul(atkType, defType){
+  var row = TYPE_CHART[atkType];
+  if (!row || !defType) return 1;
+  return row[defType] || 1;
+}
+function typeWord(m){
+  return m > 1.2 ? '效果很好！' : (m < 0.9 ? '效果不太好……' : '');
+}
+
+var MAP = {w: 1400, h: 900};
+var TREES = [];
+for (var i = 0; i < 26; i++){
+  TREES.push({x: 60 + Math.random() * (MAP.w - 120), y: 60 + Math.random() * (MAP.h - 120), r: 26 + Math.random() * 14});
+}
+
+var state, mode = 'map', lastT = performance.now();
+var keys = {};
+var AC = null;
+function beep(f, d, v){
+  try{
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'square'; o.frequency.value = f; g.gain.value = v || 0.05;
+    o.connect(g); g.connect(AC.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + d); o.stop(AC.currentTime + d);
+  }catch(e){}
+}
+
+function reset(){
+  var starter = {name:'皮卡丘', emoji:'⚡', sprite:'🐭⚡', type:'电', hp:100, maxHp:100, atk:18, sp:24, col:'#f5c518'};
+  starter.moves = MOVES['皮卡丘'];
+  state = {
+    player: {x: MAP.w / 2, y: MAP.h / 2, vx: 0, vy: 0, face: 1},
+    target: null,
+    cam: {x: 0, y: 0},
+    wilds: [],
+    team: [starter],
+    active: 0,
+    dex: [],
+    mode: 'map',
+    battle: null,
+    msg: '',
+    t: 0,
+    pops: [],
+    fx: []
+  };
+  for (var k = 0; k < 10; k++) spawnWild();
+  mode = 'map';
+  document.getElementById('overlay').classList.add('hide');
+  document.getElementById('acts').classList.remove('on');
+  document.getElementById('teamBar').classList.remove('on');
+  syncHud();
+  window.__game = state;
+}
+
+function spawnWild(){
+  var sp = SPECIES[Math.floor(Math.random() * SPECIES.length)];
+  state.wilds.push({
+    species: sp, name: sp.name, emoji: sp.emoji, sprite: sp.sprite, type: sp.type, mag: sp.hp,
+    x: 80 + Math.random() * (MAP.w - 160),
+    y: 80 + Math.random() * (MAP.h - 160),
+    hp: sp.hp, maxHp: sp.hp, atk: sp.atk, sp: sp.sp, col: sp.col,
+    moves: MOVES[sp.name],
+    vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40,
+    t: 0, cool: 0
+  });
+}
+
+function syncHud(){
+  document.getElementById('dex').textContent = '📖 图鉴 ' + state.dex.length + '/' + SPECIES.length;
+  var a = state.team[state.active];
+  document.getElementById('team').textContent = '队伍：' + a.emoji + a.name + '（' + state.team.length + ' 只）';
+}
+
+/* ===== 队伍栏 ===== */
+function buildTeamBar(){
+  var bar = document.getElementById('teamBar');
+  bar.innerHTML = '';
+  state.team.forEach(function(mon, idx){
+    var b = document.createElement('button');
+    b.textContent = mon.emoji + mon.name + (mon.hp <= 0 ? '（倒下·下回合复活）' : '');
+    if (idx === state.active) b.className = 'now';
+    if (mon.hp <= 0) b.className = 'faint';
+    b.addEventListener('click', function(){ switchTo(idx); });
+    bar.appendChild(b);
+  });
+}
+function switchTo(idx){
+  var s = state;
+  if (s.mode !== 'battle' || !s.battle) return;
+  if (idx === s.active) return;
+  var mon = s.team[idx];
+  if (!mon) return;
+  if (mon.hp <= 0){ s.battle.msg = mon.name + ' 倒下了，这一回合还不能上场，下一回合就满血复活！'; beep(200, .1, .04); return; }
+  s.active = idx;
+  s.battle.msg = '换上了 ' + mon.emoji + mon.name + '！';
+  refreshMoveButtons();
+  if (s.battle.phase === 'player') { s.battle.phase = 'enemy'; s.battle.t = 0.75; updateButtons(); }
+  syncHud(); buildTeamBar();
+  beep(760, .1, .05);
+}
+
+function refreshMoveButtons(){
+  var me = state.team[state.active];
+  var btns = document.querySelectorAll('.act[data-a="0"],.act[data-a="1"],.act[data-a="2"]');
+  for (var i = 0; i < 3; i++){
+    var mv = me.moves[i];
+    if (!mv) continue;
+    btns[i].innerHTML = mv.n + '<small>' + (mv.acc >= 1 ? '必中' : '命中 ' + Math.round(mv.acc * 100) + '%') + '</small>';
+  }
+}
+
+/* ===== 地图控制 ===== */
+function canvasPos(ev){
+  var r = cv.getBoundingClientRect();
+  var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+  var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+  return {x:(cx - r.left) * (W / r.width), y:(cy - r.top) * (H / r.height)};
+}
+function setTarget(ev){
+  if (state.mode !== 'map') return;
+  var p = canvasPos(ev);
+  state.target = {x: p.x + state.cam.x, y: p.y + state.cam.y};
+}
+cv.addEventListener('mousedown', function(e){ e.preventDefault(); setTarget(e); });
+cv.addEventListener('mousemove', function(e){ if (e.buttons) setTarget(e); });
+cv.addEventListener('touchstart', function(e){ e.preventDefault(); setTarget(e); }, {passive:false});
+cv.addEventListener('touchmove', function(e){ e.preventDefault(); setTarget(e); }, {passive:false});
+
+/* ===== 更新 ===== */
+function update(dt){
+  var s = state;
+  s.t += dt;
+  if (s.mode === 'map') updateMap(dt);
+  else { updateBattle(dt); if (!s.battle) updateFx(dt); }
+}
+
+function updateMap(dt){
+  var s = state, p = s.player;
+  if (s.target){
+    var dx = s.target.x - p.x, dy = s.target.y - p.y;
+    var d = Math.sqrt(dx*dx + dy*dy) || 1;
+    var speed = 230;
+    if (d > 6){
+      p.x += dx / d * speed * dt;
+      p.y += dy / d * speed * dt;
+      if (Math.abs(dx) > 2) p.face = dx > 0 ? 1 : -1;
+    } else {
+      s.target = null;
+    }
+  }
+  p.x = Math.max(30, Math.min(MAP.w - 30, p.x));
+  p.y = Math.max(40, Math.min(MAP.h - 30, p.y));
+
+  // 野生宝可梦乱走
+  for (var i = 0; i < s.wilds.length; i++){
+    var w = s.wilds[i];
+    w.t -= dt;
+    if (w.t <= 0){
+      w.t = 1.2 + Math.random() * 2;
+      w.vx = (Math.random() - .5) * 90;
+      w.vy = (Math.random() - .5) * 90;
+    }
+    w.x += w.vx * dt; w.y += w.vy * dt;
+    if (w.x < 60 || w.x > MAP.w - 60) { w.vx *= -1; w.x = Math.max(60, Math.min(MAP.w - 60, w.x)); }
+    if (w.y < 70 || w.y > MAP.h - 60) { w.vy *= -1; w.y = Math.max(70, Math.min(MAP.h - 60, w.y)); }
+    if (w.cool > 0) w.cool -= dt;
+  }
+
+  // 遇敌
+  for (var j = 0; j < s.wilds.length; j++){
+    var wild = s.wilds[j];
+    var ddx = wild.x - p.x, ddy = wild.y - p.y;
+    if (wild.cool <= 0 && ddx*ddx + ddy*ddy < 46*46){
+      startBattle(j);
+      return;
+    }
+  }
+
+  // 摄像机
+  s.cam.x = Math.max(0, Math.min(MAP.w - W, p.x - W / 2));
+  s.cam.y = Math.max(0, Math.min(MAP.h - H, p.y - H / 2));
+}
+
+/* ===== 战斗 ===== */
+function startBattle(idx){
+  var s = state, w = s.wilds[idx];
+  if (s.team[s.active].hp <= 0){
+    var alive = -1;
+    for (var i = 0; i < s.team.length; i++) if (s.team[i].hp > 0) { alive = i; break; }
+    if (alive < 0) return;
+    s.active = alive;
+  }
+  s.mode = 'battle';
+  s.battle = {
+    wildIdx: idx, wild: w, phase: 'player', t: 0,
+    msg: '野生的 ' + w.name + ' 出现了！',
+    animBall: 0, catchChance: 0,
+    myLunge: 0, wildLunge: 0, myHurt: 0, wildHurt: 0, flash: 0, fx: []
+  };
+  document.getElementById('acts').classList.add('on');
+  document.getElementById('teamBar').classList.add('on');
+  buildTeamBar();
+  refreshMoveButtons();
+  updateButtons();
+  beep(600, .1, .05);
+  syncHud();
+}
+function updateButtons(){
+  var off = !state.battle || state.battle.phase !== 'player';
+  Array.prototype.forEach.call(document.querySelectorAll('.act'), function(b){ b.disabled = off; });
+}
+/* ===== 招式特效 ===== */
+var FXCOL = {fire:'#ff7a2e', flame:'#ff4d1a', water:'#4fa8ff', bubble:'#9fd8ff', thunder:'#ffe14d',
+  volt:'#fff45c', grass:'#5ecb52', leaf:'#7ed957', dragon:'#7b6cff', wind:'#dfe6ee', dash:'#ffffff',
+  hit:'#ffffff', claw:'#fff1c9', wing:'#e8f0ff', sing:'#ff9fce', press:'#ffd98a', silk:'#f4f4f4',
+  bug:'#6fcf3a', drain:'#7dff8a', sleep:'#ffb3d9', ghost:'#b28bff', rock:'#b8b0a0', bind:'#d8b98a', bite:'#ffd0a0'};
+
+function fxArr(){ return state.battle ? state.battle.fx : state.fx; }
+
+function spawnFx(kind, from, to){
+  var arr = fxArr(), col = FXCOL[kind] || '#fff';
+  var n = 14;
+  var f = {kind: kind, col: col, t: 0, life: 0.55, x: to.x, y: to.y, parts: []};
+  if (kind === 'thunder' || kind === 'volt' || kind === 'ghost' || kind === 'sleep' || kind === 'sing'){
+    f.bolt = [];
+    var px = to.x + (Math.random() - .5) * 20, py = to.y - 170;
+    while (py < to.y){
+      f.bolt.push({x: px + (Math.random() - .5) * 36, y: py});
+      py += 20;
+    }
+    f.life = 0.75;
+  }
+  for (var i = 0; i < n; i++){
+    var a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 180;
+    f.parts.push({x: to.x, y: to.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40,
+      r: 2 + Math.random() * 4, dot: true});
+  }
+  if (kind === 'fire' || kind === 'flame' || kind === 'wheel'){
+    for (var j = 0; j < 10; j++) f.parts.push({x: from.x, y: from.y, vx: (to.x - from.x) * (1.6 + Math.random()),
+      vy: (to.y - from.y) * (1.6 + Math.random()) - 60, r: 4, ch: '🔥'});
+  }
+  if (kind === 'water' || kind === 'bubble'){
+    f.bolt = [];
+    for (var k = 0; k <= 10; k++) f.bolt.push({x: from.x + (to.x - from.x) * k / 10, y: from.y + (to.y - from.y) * k / 10 - Math.sin(k / 10 * Math.PI) * 30});
+    f.life = 0.5;
+  }
+  if (kind === 'rock'){
+    for (var m = 0; m < 6; m++) f.parts.push({x: to.x + (Math.random() - .5) * 70, y: to.y - 160 - Math.random() * 60,
+      vx: (Math.random() - .5) * 30, vy: 320, r: 7, ch: '🪨', heavy: true});
+  }
+  if (kind === 'leaf' || kind === 'drain' || kind === 'silk' || kind === 'bind' || kind === 'wing' || kind === 'bug'){
+    var g = {leaf:'🍃', drain:'🌿', silk:'🧵', bind:'🪢', wing:'🪶', bug:'🐛'}[kind];
+    for (var p = 0; p < 6; p++) f.parts.push({x: from.x + (Math.random() - .5) * 20, y: from.y + (Math.random() - .5) * 40,
+      vx: (to.x - from.x) * 1.3, vy: (to.y - from.y) * 1.3 - 30, r: 8, ch: g});
+  }
+  if (kind === 'sing') for (var q = 0; q < 5; q++) f.parts.push({x: to.x - 30 + q * 14, y: to.y - 40, vx: 20 + q * 8, vy: -50, r: 10, ch: '🎵'});
+  if (kind === 'sleep') for (var r2 = 0; r2 < 4; r2++) f.parts.push({x: to.x + 30 + r2 * 8, y: to.y - 30 - r2 * 18, vx: 10, vy: -20, r: 9, ch: '💤'});
+  if (kind === 'dash' || kind === 'hit' || kind === 'claw' || kind === 'press' || kind === 'bite' || kind === 'wind') f.slash = kind;
+  arr.push(f);
+}
+
+function updateFx(dt){
+  var arr = fxArr();
+  for (var i = arr.length - 1; i >= 0; i--){
+    var f = arr[i];
+    f.t += dt;
+    for (var j = 0; j < f.parts.length; j++){
+      var p = f.parts[j];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.ch) p.vy -= 20 * dt;
+      else p.vy += 260 * dt;
+    }
+    if (f.t > f.life) arr.splice(i, 1);
+  }
+}
+
+function drawFx(){
+  var arr = fxArr();
+  for (var i = 0; i < arr.length; i++){
+    var f = arr[i], a = Math.max(0, 1 - f.t / f.life);
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (f.bolt){
+      var isWater = (f.kind === 'water' || f.kind === 'bubble');
+      ctx.strokeStyle = f.col; ctx.lineWidth = f.kind === 'volt' ? 9 : (isWater ? (f.kind === 'water' ? 7 : 4) : 5);
+      ctx.lineJoin = 'round';
+      if (!isWater){ ctx.shadowColor = f.col; ctx.shadowBlur = 16; }
+      ctx.beginPath();
+      for (var b = 0; b < f.bolt.length; b++){
+        if (b === 0) ctx.moveTo(f.bolt[b].x, f.bolt[b].y); else ctx.lineTo(f.bolt[b].x, f.bolt[b].y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    for (var j = 0; j < f.parts.length; j++){
+      var p = f.parts[j];
+      if (p.ch){
+        ctx.font = '20px ' + EMOJI;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(p.ch, p.x, p.y);
+      } else {
+        ctx.fillStyle = f.col;
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, p.r * a), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (f.slash === 'claw' || f.slash === 'hit' || f.slash === 'press'){
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      for (var q = 0; q < 3; q++){
+        ctx.beginPath();
+        ctx.moveTo(f.x - 40, f.y - 30 + q * 14 - f.t * 20);
+        ctx.lineTo(f.x + 30, f.y - 46 + q * 14 - f.t * 20);
+        ctx.stroke();
+      }
+    }
+    if (f.slash === 'bite'){
+      ctx.font = '34px ' + EMOJI; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🦷', f.x, f.y - 10 + f.t * 10);
+    }
+    if (f.slash === 'wind'){
+      ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 4;
+      for (var w2 = 0; w2 < 3; w2++){
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 20 + w2 * 16 + f.t * 40, w2, w2 + Math.PI * 1.2);
+        ctx.stroke();
+      }
+    }
+    if (f.slash === 'dash'){
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.ellipse(f.x - 60 * a, f.y, 90 * a, 18 * a, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function pop(text, col, side){
+  state.pops.push({text:text, col:col || '#fff', life:0.9,
+    x: side === 'my' ? 260 : 660, y: side === 'my' ? 300 : 240});
+}
+
+function act(kind){
+  var s = state, b = s.battle;
+  if (s.mode !== 'battle' || !b || b.phase !== 'player') return;
+  var me = s.team[s.active], w = b.wild;
+  b.phase = 'busy';
+  updateButtons();
+
+  if (kind === 'swap'){
+    var next = -1, n = s.team.length, anyDown = false;
+    for (var i = 1; i <= n; i++){
+      var j = (s.active + i) % n;
+      if (s.team[j].hp <= 0) anyDown = true;
+      if (s.team[j].hp > 0) { next = j; break; }
+    }
+    if (next < 0 || next === s.active){
+      b.msg = anyDown ? '其他宝可梦都倒下了，下一回合就会满血复活，再换吧！' : '只有一只宝可梦能打哦！';
+      b.phase = 'player'; updateButtons(); return;
+    }
+    s.active = next;
+    me = s.team[s.active];
+    b.msg = '换上了 ' + me.emoji + me.name + '！';
+    refreshMoveButtons(); syncHud(); buildTeamBar();
+    b.phase = 'enemy'; b.t = 0.8;
+    return;
+  }
+  if (kind === 'heal'){
+    var heal = Math.min(me.maxHp - me.hp, 30);
+    me.hp += heal;
+    b.msg = me.name + ' 回复了 ' + heal + ' 点体力！';
+    pop('+' + heal, '#7dff8a', 'my');
+    beep(880, .12, .05);
+    b.phase = 'after'; b.t = 0.8;
+    refreshMoveButtons();
+    syncHud();
+    return;
+  }
+  if (kind === 'ball'){
+    b.animBall = 1;
+    if (w.hp <= 0){
+      b.msg = '扔出了精灵球——它已经倒下了，一定能抓住！';
+      beep(700, .1, .06);
+      b.phase = 'catch'; b.t = 1.05; b.catchChance = 1;
+      return;
+    }
+    b.catchChance = 0.12 + (1 - w.hp / w.maxHp) * 0.8;
+    b.msg = '扔出了精灵球！';
+    beep(700, .1, .06);
+    b.phase = 'catch'; b.t = 1.05;
+    return;
+  }
+  // 招式 0/1/2
+  var mv = me.moves[+kind];
+  if (!mv){ b.phase = 'player'; updateButtons(); return; }
+  b.myLunge = 1;
+  if (Math.random() > mv.acc){
+    pop('打偏了', '#dddddd', 'wild');
+    beep(200, .1, .04);
+    b.msg = me.name + ' 用了' + mv.n + '，打偏了！';
+    b.phase = 'enemy'; b.t = 0.8;
+    return;
+  }
+  if (mv.guard){
+    b.msg = me.name + ' 用了' + mv.n + '，把身体缩起来了！';
+    b.phase = 'enemy'; b.t = 0.7;
+    return;
+  }
+  spawnFx(mv.t, {x: 250, y: 330}, {x: 660, y: 260});
+  var tm = typeMul(mv.et, w.type);
+  var dmg = Math.round((((mv.mag || me.maxHp) * me.atk / 60 * .55 + 3) * mv.k * 1.12 + Math.random() * 5) * tm);
+  dmg = Math.max(1, dmg);
+  w.hp = Math.max(0, w.hp - dmg);
+  b.wildHurt = 1;
+  if (mv.t === 'volt' || mv.t === 'thunder' || mv.t === 'flame' || mv.t === 'dragon') b.flash = 1;
+  pop('-' + dmg, tm > 1.2 ? '#ff9f1a' : (tm < 0.9 ? '#c8c8c8' : '#ffe066'), 'wild');
+  beep(mv.k >= 1 ? 1000 : 500, .12, .06);
+  b.msg = me.name + ' 用了' + mv.n + '(' + (mv.et || '普通') + ')，造成 ' + dmg + ' 点伤害！' + typeWord(tm);
+  if (mv.drain){
+    var d2 = Math.round(dmg / 2);
+    me.hp = Math.min(me.maxHp, me.hp + d2);
+    pop('+' + d2, '#7dff8a', 'my');
+    b.msg += ' 吸取了 ' + d2 + ' 点体力！';
+  }
+  syncHud();
+  if (w.hp <= 0){
+    // 打倒后留在对战界面，不自动收服：必须点「精灵球」才收服
+    w.hp = 0;
+    b.msg = '🎉 野生 ' + w.name + ' 被打倒了！点下面的 🔴 精灵球 就能把它收服。';
+    b.phase = 'player';
+    syncHud();
+    updateButtons();
+    beep(1000, .18, .07);
+    pop('倒下啦！扔球！', '#ffe066', 'wild');
+    return;
+  }
+  b.phase = 'enemy'; b.t = 0.85;
+}
+
+function enemyTurn(){
+  var s = state, b = s.battle, me = s.team[s.active], w = b.wild;
+  if (Math.random() < 0.15){
+    b.msg = w.name + ' 的攻击打偏了！';
+    b.phase = 'after'; b.t = 0.8;
+    return;
+  }
+  var mv = w.moves ? w.moves[Math.floor(Math.random() * 3)] : null;
+  var mk = mv ? Math.max(mv.k, .6) : 1;
+  var mname = mv ? mv.n : '撞过来';
+  var tm = typeMul(mv ? mv.et : '普通', me.type);
+  var dmg = Math.round(((Math.random() < 0.5 ? w.atk : w.sp) * mk * .85 + Math.random() * 4) * tm);
+  dmg = Math.max(1, dmg);
+  if (mv) spawnFx(mv.t, {x: 660, y: 260}, {x: 250, y: 330});
+  b.wildLunge = 1;
+  me.hp = Math.max(0, me.hp - dmg);
+  b.myHurt = 1;
+  pop('-' + dmg, tm > 1.2 ? '#ff7b2b' : '#ff7b7b', 'my');
+  beep(220, .12, .06);
+  b.msg = w.name + ' 用了' + mname + '(' + (mv?mv.et:'普通') + ')，造成 ' + dmg + ' 点伤害！' + typeWord(tm);
+  syncHud();
+  if (me.hp <= 0){
+    me.hp = 0;
+    me.down = 1;   // 倒下的这只：下一回合（敌方这回合出手之后）底部的回合结算时满血复活
+    var alive = s.team.filter(function(t){ return t.hp > 0; });
+    if (alive.length === 0){
+      b.msg = '队伍里的宝可梦都倒下了！下一回合它们会满血复活。';
+      syncHud(); buildTeamBar();
+      b.phase = 'after'; b.t = 1.2;
+      return;
+    }
+    s.active = s.team.indexOf(alive[0]);
+    b.msg = me.name + ' 倒下了！' + s.team[s.active].name + ' 上场，' + me.name + ' 下一回合就满血复活。';
+    refreshMoveButtons();
+    syncHud(); buildTeamBar();
+    b.phase = 'after'; b.t = 1.0;
+    return;
+  }
+  b.phase = 'after'; b.t = 0.8;
+}
+
+/* 把对战的野生宝可梦收进队伍（只能通过精灵球） */
+function addCaught(w){
+  var s = state, b = s.battle;
+  if (s.dex.indexOf(w.name) < 0) s.dex.push(w.name);
+  s.team.push({name:w.name, emoji:w.emoji, sprite:w.sprite, type:w.type, mag:w.mag, hp:w.maxHp, maxHp:w.maxHp,
+    atk: w.atk, sp: w.sp, col: w.col, moves: w.moves});
+  s.wilds.splice(b.wildIdx, 1);
+  spawnWild();
+  syncHud(); buildTeamBar();
+}
+
+function tryCatch(){
+  var s = state, b = s.battle, w = b.wild;
+  if (Math.random() < b.catchChance){
+    addCaught(w);
+    if (w.hp <= 0) { b.msg = '🎉 倒下的 ' + w.name + ' 被收服了！点下面的队伍栏就能换它上场。'; }
+    else { b.msg = '太棒了！抓住了 ' + w.name + '！点下面队伍栏可以换它上场。'; }
+    b.phase = 'caught'; b.t = 1.6;
+    beep(1200, .18, .07);
+    pop('抓到了！', '#7dff8a', 'wild');
+  } else {
+    b.msg = '可惜，它从球里跑出来了！';
+    b.phase = 'after'; b.t = 0.9;
+    b.animBall = 0;
+    beep(240, .15, .05);
+  }
+}
+
+function endBattle(fled){
+  var s = state, b = s.battle;
+  if (fled) { b.wild.cool = 3; }
+  s.mode = 'map';
+  s.battle = null;
+  s.target = null;
+  document.getElementById('acts').classList.remove('on');
+  document.getElementById('teamBar').classList.remove('on');
+  syncHud();
+}
+
+function updateBattle(dt){
+  var s = state, b = s.battle;
+  b.myLunge = Math.max(0, b.myLunge - dt * 3);
+  b.wildLunge = Math.max(0, b.wildLunge - dt * 3);
+  b.myHurt = Math.max(0, b.myHurt - dt * 2.5);
+  b.wildHurt = Math.max(0, b.wildHurt - dt * 2.5);
+  b.flash = Math.max(0, b.flash - dt * 2.5);
+  if (b.phase !== 'catch' && b.phase !== 'caught') b.animBall = Math.max(0, b.animBall - dt * 1.2);
+  updateFx(dt);
+  if (b.t > 0){
+    b.t -= dt;
+    if (b.t <= 0){
+      if (b.phase === 'enemy'){ enemyTurn(); return; }
+      if (b.phase === 'catch'){ tryCatch(); return; }
+      if (b.phase === 'after'){ b.phase = 'player'; endRound(); return; }
+      if (b.phase === 'fled'){ endBattle(true); return; }
+      if (b.phase === 'caught'){
+        if (s.dex.length >= SPECIES.length){ win(); return; }
+        endBattle(false); return;
+      }
+    }
+  }
+}
+
+/* 一回合结束：倒下的宝可梦过一回合就满血复活 */
+function endRound(){
+  var s = state, b = s.battle, revived = [];
+  for (var i = 0; i < s.team.length; i++){
+    var m = s.team[i];
+    if (m.hp <= 0){
+      if (m.down > 0){ m.down -= 1; }
+      if (m.down <= 0){ m.hp = m.maxHp; m.down = 0; revived.push(m.name); }
+    }
+  }
+  var me = s.team[s.active];
+  if (me.hp <= 0){   // 全体倒下：这回合复活后直接把它换上来
+    me.hp = me.maxHp; me.down = 0; revived.push(me.name);
+  }
+  b.msg = revived.length ? ('🌈 ' + revived.join('、') + ' 满血复活了！轮到你出手了！') : '轮到你出手了！';
+  if (revived.length) { beep(900, .18, .06); pop('复活！', '#7dff8a', 'my'); }
+  refreshMoveButtons(); syncHud(); buildTeamBar(); updateButtons();
+}
+
+function win(){
+  mode = 'win';
+  document.getElementById('ovTitle').textContent = '🏆 图鉴集满了！';
+  document.getElementById('ovText').textContent = '十二只宝可梦全部抓到，队伍里已经 ' + state.team.length + ' 只了！';
+  document.getElementById('overlay').classList.remove('hide');
+  beep(1200, .4, .08);
+}
+function lose(){
+  mode = 'lose';
+  document.getElementById('ovTitle').textContent = '😵 队伍全倒下了';
+  document.getElementById('ovText').textContent = '抓到了 ' + state.dex.length + ' 只。记得用队伍栏换一只还有体力的上场！';
+  document.getElementById('overlay').classList.remove('hide');
+  beep(180, .4, .07);
+}
+
+/* ===== 绘制 ===== */
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawMap(){
+  var s = state, cam = s.cam;
+  ctx.fillStyle = '#a8e07a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+  ctx.strokeStyle = 'rgba(120,190,90,.5)'; ctx.lineWidth = 2;
+  for (var gx = 0; gx < MAP.w; gx += 90){
+    for (var gy = 0; gy < MAP.h; gy += 90){
+      ctx.beginPath();
+      ctx.moveTo(gx + 20, gy + 30);
+      ctx.lineTo(gx + 26, gy + 16);
+      ctx.lineTo(gx + 32, gy + 30);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#d8c48a'; ctx.lineWidth = 46;
+  ctx.beginPath(); ctx.moveTo(0, MAP.h / 2); ctx.lineTo(MAP.w, MAP.h / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(MAP.w / 2, 0); ctx.lineTo(MAP.w / 2, MAP.h); ctx.stroke();
+  for (var i = 0; i < TREES.length; i++){
+    var t = TREES[i];
+    ctx.fillStyle = 'rgba(80,130,60,.35)';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + t.r * 0.7, t.r * 0.9, t.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.font = (t.r * 1.9) + 'px ' + EMOJI;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🌳', t.x, t.y);
+  }
+  for (var j = 0; j < s.wilds.length; j++){
+    var w = s.wilds[j];
+    ctx.font = '44px ' + EMOJI;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(w.sprite || w.emoji, w.x, w.y);
+    ctx.font = 'bold 13px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = 'rgba(40,25,5,.75)';
+    ctx.fillText(w.name, w.x, w.y + 34);
+    var r = Math.max(0, w.hp / w.maxHp);
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    roundRect(w.x - 24, w.y + 44, 48, 5, 2.5); ctx.fill();
+    ctx.fillStyle = r > .5 ? '#4caf50' : (r > .25 ? '#ffb703' : '#e53935');
+    roundRect(w.x - 24, w.y + 44, 48 * r, 5, 2.5); ctx.fill();
+  }
+  var p = s.player;
+  ctx.fillStyle = 'rgba(80,130,60,.35)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 26, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.face < 0 ? -1 : 1, 1);
+  ctx.font = '50px ' + EMOJI;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🧒', 0, 0);
+  ctx.restore();
+  if (s.target){
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.arc(s.target.x, s.target.y, 16, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawMon(mon, x, y, size, lunge, hurt, label, barY){
+  ctx.save();
+  ctx.translate(x + lunge * 26, y);
+  if (hurt > 0) ctx.globalAlpha = 0.55 + 0.45 * (1 - hurt);
+  ctx.font = size + 'px ' + EMOJI;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(mon.sprite || mon.emoji, 0, 0);
+  ctx.restore();
+  ctx.font = 'bold 17px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#3d2a10';
+  ctx.fillText(label, x, barY - 22);
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  roundRect(x - 90, barY, 180, 12, 6); ctx.fill();
+  var r = Math.max(0, mon.hp / mon.maxHp);
+  ctx.fillStyle = r > 0.5 ? '#4caf50' : (r > 0.25 ? '#ffb703' : '#e53935');
+  roundRect(x - 90, barY, 180 * r, 12, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.fillText(Math.max(0, mon.hp) + ' / ' + mon.maxHp, x, barY + 24);
+}
+
+function drawBattle(){
+  var s = state, b = s.battle;
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#bfe9ff'); g.addColorStop(.6, '#e8f7d8'); g.addColorStop(1, '#a8e07a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.beginPath(); ctx.ellipse(250, 430, 130, 36, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(660, 340, 120, 32, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,.94)';
+  roundRect(40, 18, 820, 74, 16); ctx.fill();
+  ctx.strokeStyle = '#e0b060'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#3d2a10';
+  ctx.font = 'bold 21px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(b.msg, 62, 55);
+
+  var me = s.team[s.active];
+  drawMon(me, 250, 330, 96, b.myLunge, b.myHurt, me.name + '（' + (me.type||'普通') + '）', 420);
+  drawMon(b.wild, 660, 260, 84, -b.wildLunge, b.wildHurt, b.wild.name + '（' + (b.wild.type||'普通') + '）', 330);
+
+  // 属性克制小提示：我方每招对这只野生宝可梦是克制还是被克
+  ctx.save();
+  ctx.font = 'bold 15px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (var ti = 0; ti < 3; ti++){
+    var mv2 = me.moves[ti];
+    if (!mv2) continue;
+    var tm2 = typeMul(mv2.et, b.wild.type);
+    var txt = (mv2.et || '普通') + (tm2 > 1.2 ? ' ↗克制' : (tm2 < 0.9 ? ' ↘被克' : ' —'));
+    ctx.fillStyle = tm2 > 1.2 ? '#2f9e44' : (tm2 < 0.9 ? '#b0b0b0' : '#3d2a10');
+    ctx.fillText(txt, 520, 420 + ti * 22);
+  }
+  ctx.restore();
+
+  if (b.flash > 0){
+    ctx.save();
+    ctx.globalAlpha = b.flash;
+    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(620, 190); ctx.lineTo(650, 240); ctx.lineTo(630, 255); ctx.lineTo(670, 310);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (b.animBall > 0){
+    var t = 1 - b.animBall;
+    var bx = 300 + (620 - 300) * t, by = 330 - Math.sin(t * Math.PI) * 140;
+    ctx.save();
+    ctx.translate(bx, by); ctx.rotate(t * 8);
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath(); ctx.arc(0, 0, 16, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#f7f1e3';
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI); ctx.fill();
+    ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(16, 0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (var i = 0; i < s.pops.length; i++){
+    var po = s.pops[i];
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, po.life);
+    ctx.font = 'bold 30px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4;
+    ctx.strokeText(po.text, po.x, po.y);
+    ctx.fillStyle = po.col;
+    ctx.fillText(po.text, po.x, po.y);
+    ctx.restore();
+  }
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  if (!state) return;
+  for (var i = state.pops.length - 1; i >= 0; i--){
+    state.pops[i].life -= 0.016;
+    state.pops[i].y -= 0.6;
+    if (state.pops[i].life <= 0) state.pops.splice(i, 1);
+  }
+  if (state.mode === 'map') drawMap();
+  else { drawBattle(); drawFx(); }
+}
+
+/* ===== 主循环 ===== */
+document.querySelectorAll('.act').forEach(function(b){
+  b.addEventListener('click', function(){ act(b.dataset.a); });
+});
+document.getElementById('againBtn').addEventListener('click', reset);
+window.addEventListener('keydown', function(e){ keys[e.key] = true; });
+window.addEventListener('keyup', function(e){ keys[e.key] = false; });
+
+var lastT2 = performance.now();
+function loop(now){
+  var dt = Math.min((now - lastT2) / 1000, 0.05);
+  lastT2 = now;
+  if (state && (state.mode === 'map' || state.mode === 'battle')) update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+reset();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
