@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>宝可梦方块世界</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;
+  font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;gap:7px;align-items:center;
+  padding:8px 10px;pointer-events:none;z-index:5}
+.pill{background:rgba(18,24,42,.78);color:#fff;border-radius:12px;padding:6px 11px;
+  font-size:14px;font-weight:800;border:none;font-family:inherit;line-height:1.2}
+#hpWrap{display:inline-block;vertical-align:middle;width:96px;height:12px;
+  background:rgba(0,0,0,.55);margin-right:7px;position:relative;top:-1px}
+#hpBar{height:100%;width:100%;background:#e5533d}
+#btnDex{margin-left:auto;pointer-events:auto;cursor:pointer;background:rgba(245,166,35,.92);color:#4a2d00}
+#msg{position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:6;
+  background:rgba(10,12,24,.82);color:#fff;padding:7px 15px;border-radius:13px;
+  font-size:14px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;
+  max-width:88%;text-align:center}
+#stick{position:absolute;left:16px;bottom:22px;width:124px;height:124px;border-radius:50%;
+  background:rgba(255,255,255,.13);border:2px solid rgba(255,255,255,.35);z-index:7;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;
+  border-radius:50%;background:rgba(255,255,255,.55)}
+#flyCol{position:absolute;left:16px;bottom:164px;display:flex;flex-direction:column;gap:8px;z-index:7}
+#flyCol .tbtn{padding:10px 15px;font-size:16px}
+.tbtn.flybtn{background:#9b5de5}
+.tbtn.downbtn{background:#00bbf9}
+#btns{position:absolute;right:12px;bottom:18px;display:flex;flex-direction:column;
+  gap:9px;align-items:flex-end;z-index:7}
+#btnRow{display:flex;gap:9px}
+.tbtn{border:none;border-radius:15px;padding:13px 17px;font-size:17px;font-weight:800;
+  color:#fff;background:#5b8ff9;box-shadow:0 4px 0 rgba(0,0,0,.32);font-family:inherit;
+  cursor:pointer;touch-action:none}
+.tbtn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.32)}
+.tbtn.big{padding:19px 25px;font-size:21px;background:#f5a623}
+.tbtn.throw{background:#e4572e}
+@keyframes pulse{50%{transform:scale(1.09)}}
+#hotbar{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+  display:flex;gap:6px;z-index:7}
+.slot{width:56px;height:56px;border-radius:11px;border:2px solid rgba(255,255,255,.4);
+  background:rgba(10,12,24,.6);color:#fff;font-size:11px;font-weight:700;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-family:inherit;cursor:pointer;touch-action:none;padding:0}
+.slot.sel{border-color:#f5a623;background:rgba(245,166,35,.32)}
+.slot .sw{width:20px;height:20px;border-radius:4px;display:block}
+#teamBar{position:absolute;right:10px;bottom:150px;display:flex;flex-direction:column;
+  gap:7px;align-items:flex-end;z-index:7}
+.tmon{display:flex;flex-direction:column;align-items:center;gap:2px;border:none;justify-content:center;min-width:56px;min-height:60px;
+  background:rgba(10,12,24,.55);border-radius:12px;padding:8px 12px 6px;cursor:pointer;
+  font-family:inherit;touch-action:none}
+.tmon canvas{width:36px;height:36px;image-rendering:pixelated;display:block}
+.tmon span{font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000;white-space:nowrap}
+.tmon:active{transform:scale(.93)}
+.tmon.on{outline:3px solid #f5a623;background:rgba(245,166,35,.3)}
+.ov{position:absolute;inset:0;background:rgba(8,10,22,.72);display:flex;
+  align-items:center;justify-content:center;z-index:10}
+.ov.hide{display:none}
+.card{background:#fffdf2;border-radius:22px;padding:22px 26px;text-align:center;
+  box-shadow:0 10px 0 rgba(0,0,0,.25);max-width:92%;max-height:92%;overflow:auto}
+.card h2{margin:0 0 8px;font-size:26px;color:#c05a00}
+.card p{margin:0 0 16px;font-size:15px;color:#6b5230;line-height:1.7;text-align:left}
+.btn{border:none;border-radius:16px;padding:12px 30px;font-size:19px;font-weight:800;
+  color:#fff;background:#f5a623;box-shadow:0 5px 0 #c8841a;cursor:pointer;font-family:inherit}
+#dexGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:14px}
+.dexCell{background:#f4ecd8;border-radius:12px;padding:7px 4px;display:flex;
+  flex-direction:column;align-items:center;gap:3px}
+.dexCell canvas{width:48px;height:48px;image-rendering:pixelated}
+.dexCell span{font-size:11px;font-weight:800;color:#5a4020}
+
+@media (max-width:640px){
+  .pill{font-size:12px;padding:5px 8px}
+  #hpWrap{width:64px;height:10px}
+  #stick{width:108px;height:108px;left:12px;bottom:18px}
+  #knob{width:46px;height:46px;margin:-23px 0 0 -23px}
+  .tbtn{font-size:15px;padding:11px 13px}
+  .tbtn.big{font-size:18px;padding:16px 20px}
+  .slot{width:48px;height:48px}
+  .bbtn{font-size:14px;padding:11px 4px}
+  #flyCol{left:12px;bottom:140px;gap:7px}
+  #flyCol .tbtn{padding:9px 13px;font-size:15px}
+  .tmon{min-width:48px;min-height:52px;padding:6px 9px 5px}
+  .tmon canvas{width:30px;height:30px}
+  .tmon span{font-size:11px}
+}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <span class="pill" id="hpPill"><span id="hpWrap"><span id="hpBar"></span></span><span id="hpTxt">20/20</span></span>
+  <span class="pill" id="ballPill">球 ×10</span>
+  <button class="pill" id="btnDex">图鉴 0/8</button>
+</div>
+<div id="msg"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="flyCol">
+  <button class="tbtn flybtn" id="btnFly">飞</button>
+  <button class="tbtn" id="btnJump">跳</button>
+  <button class="tbtn downbtn" id="btnDown" style="display:none">降</button>
+</div>
+<div id="btns">
+  <button class="tbtn throw" id="btnThrow">扔球 ×10</button>
+  <div id="btnRow">
+    <button class="tbtn" id="btnPlace">放</button>
+    <button class="tbtn big" id="btnDig">挖</button>
+  </div>
+</div>
+<div id="hotbar">
+  <button class="slot sel" id="slot0"><span class="sw" style="background:#6ebe50"></span>草 <b id="cnt0">0</b></button>
+  <button class="slot" id="slot1"><span class="sw" style="background:#886444"></span>土 <b id="cnt1">0</b></button>
+  <button class="slot" id="slot2"><span class="sw" style="background:#848488"></span>石 <b id="cnt2">0</b></button>
+</div>
+<div id="teamBar"></div>
+<div id="dexOv" class="ov hide">
+  <div class="card">
+    <h2>宝可梦图鉴</h2>
+    <div id="dexGrid"></div>
+    <button class="btn" id="dexClose">关闭</button>
+  </div>
+</div>
+<div id="cover" class="ov">
+  <div class="card">
+    <h2>宝可梦方块世界</h2>
+    <p id="startTxt">在方块世界里走走挖挖，草丛里会冒出野生的宝可梦！走近它点「扔球」（或按 E），球砸中就有机会抓住；先打它几下、血越少越容易抓住。抓到的宝可梦会变成右下角的精灵球，点一下就派它上场，最多能同时派 6 只一起打，再点一下就收回；派上场的精灵球会亮橙色框。<br>小心僵尸和苦力怕：僵尸会走近打人，苦力怕靠近会闪白然后爆炸！<br><br>小心脚下：世界有 96×48×96 那么大，垂直往下能挖几十格到底部的基岩！<br><br>手机：左下摇杆走路，划屏幕看四周，点一下挖方块；左边有「飞」「跳」按钮，连点两下「跳」起飞，飞行时点「跳」上升、「降」下降，点「飞」收起翅膀。<br>电脑：WASD 或方向键走路，空格跳、连按两下空格飞行（飞行时空格上升、Shift 下降、F 也能切飞行），鼠标点方块=挖，E 扔球，1/2/3 选方块。</p>
+    <button class="btn" id="btnStart">开始探索</button>
+  </div>
+</div>
+<script>
+'use strict';
+/* ================= 像素贴图（字符串图案 + 颜色表，零 emoji 零弧线） ================= */
+var PAL = {
+  '.':null,
+  'k':'#181820','w':'#ffffff','y':'#ffd93b','Y':'#d9a520','r':'#e63946','R':'#a82835',
+  'o':'#ff8a3d','O':'#d95f1e','c':'#ffedc9','g':'#7ec850','G':'#3f9142','b':'#5aa7f0','B':'#2f6fd8',
+  'n':'#9a6a3a','N':'#6b4522','p':'#ffa8c5','P':'#e0709a','m':'#b9a0d8','M':'#8a6fb0',
+  't':'#c8a97a','T':'#96774a','s':'#79b06a','S':'#4a7d44','e':'#8ee08a','E':'#4aa551','x':'#2c6e31',
+  'q':'#4a90d9','f':'#ffca3a','F':'#ff7a2e','j':'#8a8a92','a':'#d8b98a','u':'#5d4a8c','i':'#bfe9ff',
+  'v':'#7b6cff','z':'#417a72'
+};
+var PIX = {
+  '皮卡丘': [
+    '................',
+    '...k........k...',
+    '..kyk......kyk..',
+    '..kyk......kyk..',
+    '..kyykkkkkkyyk..',
+    '.kyyyyyyyyyyyyk.',
+    '.kyykyyyyyykyyk.',
+    '.kryyyyyyyyyyrk.',
+    '.kryyyyykkyyyrk.',
+    '..kyykyyyykyykY.',
+    '..kyyyyyyyyyykY.',
+    '...kyyyyyyyykY..',
+    '...kyNyyyyNykY..',
+    '...kykyyyykyk...',
+    '....kk....kk....',
+    '................'
+  ],
+  '妙蛙种子': [
+    '................',
+    '......GGGG......',
+    '.....GggggG.....',
+    '....GggggggG....',
+    '..GgggggggggG...',
+    '.GgggggggggggG..',
+    '.GgrrggggggrrgG.',
+    '.GgggggkkkggggG.',
+    '.GgggggggggggG..',
+    '..GgggggggggG...',
+    '..gggggggggggg..',
+    '..gggggggggggg..',
+    '..ggg.gg..ggg...',
+    '..gg...gg...gg..',
+    '................',
+    '................'
+  ],
+  '小火龙': [
+    '................',
+    '.....oooooo.....',
+    '....oooooooo....',
+    '...oooooooooo...',
+    '...ookooookoo...',
+    '...oooookoooo.F.',
+    '....oooooooo.FF.',
+    '....ooccccooFF..',
+    '...ooccccccoon..',
+    '...ooccccccoo...',
+    '...ooccccccoo...',
+    '....ooccccoo....',
+    '....oo.oo.oo....',
+    '....oo.oo.oo....',
+    '................',
+    '................'
+  ],
+  '杰尼龟': [
+    '................',
+    '.....bbbbbb.....',
+    '....bbbbbbbb....',
+    '...bbccccccbb...',
+    '...bckcccckcb...',
+    '...bccccccccb...',
+    '...bbaaaaaabb...',
+    '..bbaaaaaaaabb..',
+    '..bbaanaanaabb..',
+    '..bbaaaaaaaabb..',
+    '..bbaaaaaaaabb..',
+    '...bbaaaaaabb...',
+    '...bbbb..bbbb...',
+    '...bbb....bbb...',
+    '................',
+    '................'
+  ],
+  '波波': [
+    '................',
+    '................',
+    '.....tttttt.....',
+    '....tttttttt....',
+    '....tkttttkt....',
+    '....tcccccct....',
+    '....tccoocct....',
+    '..TttttttttttT..',
+    '..TttttttttttT..',
+    '..TtttcccctttT..',
+    '..TtttcccctttT..',
+    '...tttccccttt...',
+    '....tttttttt....',
+    '....TT....TT....',
+    '.....o....o.....',
+    '................'
+  ],
+  '小拉达': [
+    '................',
+    '...mm......mm...',
+    '...mMm....mMm...',
+    '...mmmmmmmmmm...',
+    '..mmmmmmmmmmmm..',
+    '..mmkmmmmmmkmm..',
+    '...mmmmwwmmmm...',
+    '...mmmmmmmmmm...',
+    '....mmmmmmmm....',
+    '...mmmmmmmmmm..p',
+    '..mmmmmmmmmmmm.P',
+    '..mmmmmmmmmmmmP.',
+    '..mmmmmmmmmmmm..',
+    '...mm.mmmm.mm...',
+    '...mm......mm...',
+    '................'
+  ],
+  '胖丁': [
+    '................',
+    '.......pp.......',
+    '.....pppppp.....',
+    '...pppppppppp...',
+    '..pppppppppppp..',
+    '..pppppppppppp..',
+    '.pppqqppppqqppp.',
+    '.pppqkppppkqppp.',
+    '.pppqqppppqqppp.',
+    '.ppppppkkpppppp.',
+    '..pppppppppppp..',
+    '..pppppppppppp..',
+    '...pppppppppp...',
+    '..pppp....pppp..',
+    '................',
+    '................'
+  ],
+  '绿毛虫': [
+    '................',
+    '....r......r....',
+    '....r......r....',
+    '.....gggggg.....',
+    '....gggggggg....',
+    '...ggkggggkgg...',
+    '...gggggggggg...',
+    '..gggggggggggg..',
+    '..ggGGggggGGgg..',
+    '..gggggggggggg..',
+    '..ggGGggggGGgg..',
+    '..gggggggggggg..',
+    '...cccccccccc...',
+    '...gg.gg.gg.g...',
+    '................',
+    '................'
+  ],
+  '僵尸': [
+    '................',
+    '...SSSSSSSSSS...',
+    '...SssssssssS...',
+    '...SssssssssS...',
+    '...SskksskksS...',
+    '...SssssssssS...',
+    '...SsskkkkssS...',
+    '...SssssssssS...',
+    '....zzzzzzzz....',
+    '.sszzzzzzzzzzss.',
+    '.sszzzzzzzzzzss.',
+    '..zzzzzzzzzzzz..',
+    '..zzzzzzzzzzzz..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..'
+  ],
+  '苦力怕': [
+    '................',
+    '..EEEEEEEEEEEE..',
+    '..EExEEEEEExEE..',
+    '..ExxEEEEExxEE..',
+    '..ExxEEEEExxEE..',
+    '..EEEEEEEEEEEE..',
+    '..EEEExxxxEEEE..',
+    '..EEEExxxxEEEE..',
+    '..EExxEEEExxEE..',
+    '..EExxEEEExxEE..',
+    '..EExEEEEEEExEE.',
+    '..EEEEEEEEEEEE..',
+    '..EEEEEEEEEEEE..',
+    '..EEExxEExxxEE..',
+    '..EEExxEExxxEE..',
+    '..xxxx....xxxx..'
+  ],
+  '烈空座': [
+    '................',
+    '..........w..w..',
+    '.........kwk.kwk',
+    '....kk...kggggk.',
+    '...kggk.kgrggk..',
+    '...kgggkgggggk..',
+    '..kgggkgggggk...',
+    '..kgggkkggyyk...',
+    '...kggggggyyk...',
+    '....kgggggyyk...',
+    '.....kggggyyk...',
+    '......kgggyyk...',
+    '.......kggyk....',
+    '........kgk.....',
+    '.........k......',
+    '................',
+  ],
+  '奇拉蒂娜': [
+    '................',
+    '.....kkkkk......',
+    '....kjjjjjk.....',
+    '.jj.kjjrrrjk....',
+    '.jjkkjjrrrjjk...',
+    '..jjjjyyyyjjjj..',
+    '..jjjjyyyyjjjj..',
+    '...jjjyyyyjjk...',
+    '....jjjjjjjk....',
+    '...kkjjjjjkk....',
+    '..jj..jjj..jj...',
+    '..jj...j...jj...',
+    '...j........j...',
+    '................',
+    '................',
+    '................',
+  ],
+  '阿尔宙斯': [
+    '................',
+    '.....y.y.y......',
+    '......yyyy......',
+    '......kwbk......',
+    '......kwwk......',
+    '..k..kwwwwk..k..',
+    '.kwk.kwwwwk.kwk.',
+    '.kwwkkwwwwkkwwk.',
+    '..kwwwwwwwwwwk..',
+    '...kwwwwwwwwk...',
+    '...kcwwwwwwck...',
+    '....kwwwwwwk....',
+    '....kwkkwkk.....',
+    '....kyk.kyk.....',
+    '....kkk.kkk.....',
+    '................',
+  ],
+  '末影龙': [
+    '................',
+    '.k...kkkkk...k..',
+    '.kk.kkvvvkk.kk..',
+    '.kukkkvvvkkkuk..',
+    '.kuukkkkkkkkuuk.',
+    '..kuukkkkkkuuk..',
+    '...kkkkkkkkk....',
+    '....kkkkkkk.....',
+    '....kkkkkkk.....',
+    '...kk.kkk.kk....',
+    '..kk...k...kk...',
+    '..k.........k...',
+    '................',
+    '................',
+    '................',
+    '................',
+  ],
+  '球': [
+    '....rrrr....',
+    '..rrrrrrrr..',
+    '.rrrrrrrrrr.',
+    'rrrrrrrrrrrr',
+    'kkkkkkkkkkkk',
+    'wwwwwjjwwwww',
+    'wwwwwjjwwwww',
+    'wwwwwwwwwwww',
+    '.wwwwwwwwww.',
+    '.wwwwwwwwww.',
+    '..wwwwwwww..',
+    '...wwwwww...'
+  ]
+};
+/* ================= 宝可梦数据（沿用宝可梦大冒险的数值，招式名去掉 emoji） ================= */
+var SPECIES = [
+  {name:'妙蛙种子', type:'草', hp:48,  atk:11.5, sp:15},
+  {name:'小火龙',   type:'火', hp:50,  atk:12.5, sp:16},
+  {name:'杰尼龟',   type:'水', hp:58,  atk:12,   sp:16},
+  {name:'波波',     type:'飞行', hp:60, atk:12,  sp:17},
+  {name:'小拉达',   type:'普通', hp:62, atk:13,  sp:18},
+  {name:'胖丁',     type:'普通', hp:82, atk:14,  sp:18},
+  {name:'绿毛虫',   type:'虫', hp:38,  atk:9.5,  sp:13},
+  {name:'皮卡丘',   type:'电', hp:90,  atk:16.5, sp:20}
+];
+var MOVES = {
+  '妙蛙种子': [{n:'藤鞭',et:'草',k:.85,acc:.95},{n:'飞叶快刀',et:'草',k:1.25,acc:.78},{n:'撞击',et:'普通',k:.55,acc:1}],
+  '小火龙':   [{n:'抓',et:'普通',k:.8,acc:.98},{n:'火花',et:'火',k:1.05,acc:.9},{n:'龙之怒',et:'龙',k:1.35,acc:.75}],
+  '杰尼龟':   [{n:'水枪',et:'水',k:.9,acc:.95},{n:'泡沫',et:'水',k:1.15,acc:.85},{n:'咬住',et:'恶',k:.75,acc:.95}],
+  '波波':     [{n:'起风',et:'飞行',k:.9,acc:.95},{n:'电光一闪',et:'普通',k:.65,acc:1},{n:'翅膀攻击',et:'飞行',k:1.2,acc:.82}],
+  '小拉达':   [{n:'撞击',et:'普通',k:.8,acc:1},{n:'电光一闪',et:'普通',k:.65,acc:1},{n:'咬住',et:'恶',k:1.2,acc:.85}],
+  '胖丁':     [{n:'拍击',et:'普通',k:.85,acc:.95},{n:'唱歌',et:'普通',k:.7,acc:.9},{n:'身体重压',et:'普通',k:1.3,acc:.75}],
+  '绿毛虫':   [{n:'撞击',et:'普通',k:.8,acc:1},{n:'吐丝',et:'虫',k:.7,acc:.95},{n:'虫咬',et:'虫',k:1.15,acc:.88}],
+  '皮卡丘':   [{n:'电击',et:'电',k:.95,acc:.95},{n:'十万伏特',et:'电',k:1.4,acc:.72},{n:'电光一闪',et:'普通',k:.7,acc:1}],
+  '僵尸':     [{n:'抓打',et:'普通',k:1.0,acc:.95},{n:'啃咬',et:'恶',k:1.25,acc:.85}],
+  '苦力怕':   [{n:'扑抱',et:'普通',k:.9,acc:.95},{n:'充电',et:'普通',k:0,acc:1,charge:1},{n:'自爆',et:'普通',k:0,acc:1,boom:1}],
+  '烈空座':   [{n:'龙之波动',et:'龙',k:1.25,acc:.9},{n:'流星群',et:'龙',k:1.45,acc:.75},{n:'神速',et:'普通',k:.9,acc:1}],
+  '奇拉蒂娜': [{n:'阴影球',et:'幽灵',k:1.3,acc:.88},{n:'波导弹',et:'格斗',k:1.15,acc:.85},{n:'龙爪',et:'龙',k:1.25,acc:.9}],
+  '阿尔宙斯': [{n:'创世之光',et:'普通',k:1.3,acc:.9},{n:'制裁之砾',et:'岩石',k:1.25,acc:.8},{n:'影分身',et:'恶',k:1.1,acc:.85}],
+  '末影龙':   [{n:'龙息',et:'龙',k:1.3,acc:.9},{n:'末地冲击',et:'普通',k:1.4,acc:.75},{n:'俯冲猛击',et:'飞行',k:1.2,acc:.85}]
+};
+var TYPE_CHART = {
+  '火':   {'草':1.5, '虫':1.5, '水':0.7, '火':0.7, '岩石':0.7},
+  '水':   {'火':1.5, '岩石':1.5, '草':0.7, '水':0.7},
+  '草':   {'水':1.5, '岩石':1.5, '火':0.7, '草':0.7, '虫':0.7, '飞行':0.7},
+  '电':   {'水':1.5, '飞行':1.5, '草':0.7, '电':0.7},
+  '岩石': {'火':1.5, '飞行':1.5, '草':0.7},
+  '飞行': {'草':1.5, '虫':1.5, '电':0.7, '岩石':0.7},
+  '虫':   {'草':1.5, '火':0.7, '飞行':0.7, '岩石':0.7},
+  '龙':   {'龙':1.5},
+  '恶':   {'虫':0.7}
+};
+function typeMul(atkType, defType){
+  var row = TYPE_CHART[atkType];
+  if (!row || !defType) return 1;
+  return row[defType] || 1;
+}
+function typeWord(m){
+  return m > 1.2 ? '效果很好！' : (m < 0.9 ? '效果不太好……' : '');
+}
+function newMon(sp){
+  return {name:sp.name, pix:sp.name, type:sp.type, hp:sp.hp, maxHp:sp.hp, atk:sp.atk, sp:sp.sp, moves:MOVES[sp.name]};
+}
+var FOES = {
+  '僵尸': {name:'僵尸', type:'普通', hp:30, atk:13, sp:12},
+  '苦力怕': {name:'苦力怕', type:'草', hp:24, atk:10, sp:14}
+};
+function makeFoe(kind, hpRatio){
+  var f = FOES[kind];
+  var m = newMon({name:kind, type:f.type, hp:f.hp, atk:f.atk, sp:f.sp});
+  m.maxHp = f.hp;
+  m.hp = Math.max(1, Math.round(f.hp * (hpRatio == null ? 1 : hpRatio)));
+  return m;
+}
+/* ================= 像素绘制（离屏缓存，逐格 fillRect，不用圆和弧线） ================= */
+var pixCache = {};
+function drawPix(c, key, x, y, px, opt){
+  opt = opt || {};
+  var rows = PIX[key]; if (!rows) return false;
+  var sil = opt.sil ? 1 : 0, wht = opt.white ? 1 : 0;
+  var ck = key + '|' + px + '|' + sil + '|' + wht;
+  var img = pixCache[ck];
+  if (!img) {
+    var w = rows[0].length, h = rows.length;
+    img = document.createElement('canvas');
+    img.width = w * px; img.height = h * px;
+    var ic = img.getContext('2d');
+    for (var yy = 0; yy < h; yy++){
+      var row = rows[yy];
+      for (var xx = 0; xx < w; xx++){
+        var col = wht ? '#ffffff' : (sil ? '#26262e' : PAL[row.charAt(xx)]);
+        if (col) { ic.fillStyle = col; ic.fillRect(xx * px, yy * px, px, px); }
+      }
+    }
+    pixCache[ck] = img;
+  }
+  c.save();
+  if (opt.alpha != null) c.globalAlpha = opt.alpha;
+  c.drawImage(img, Math.round(x), Math.round(y));
+  c.restore();
+  return true;
+}
+function pixInfo(){
+  var n = 0, miss = [];
+  for (var i = 0; i < SPECIES.length; i++){ if (PIX[SPECIES[i].name]) n++; else miss.push(SPECIES[i].name); }
+  if (PIX['僵尸']) n++; else miss.push('僵尸');
+  if (PIX['苦力怕']) n++; else miss.push('苦力怕');
+  if (PIX['球']) n++; else miss.push('球');
+  return { textured: n, total: SPECIES.length + 3, missing: miss };
+}
+/* ================= 方块世界 ================= */
+var W=96, H=48, D=96, SEA=14;
+var AIR=0,GRASS=1,DIRT=2,STONE=3,WATER=4,ORE=5,BEDROCK=6,SAND=7;
+var BLOCKS=[null,
+ {name:'草方块',top:[110,190,80],side:[120,105,66],bottom:[134,110,74]},
+ {name:'泥土',top:[136,100,66],side:[136,100,66],bottom:[136,100,66]},
+ {name:'石头',top:[132,132,136],side:[124,124,128],bottom:[116,116,120]},
+ {name:'水',top:[64,132,215],side:[56,118,200],bottom:[56,118,200],alpha:.72},
+ {name:'宝可矿',top:[246,204,80],side:[230,188,70],bottom:[210,170,60]},
+ {name:'基岩',top:[70,70,76],side:[64,64,70],bottom:[58,58,64]},
+ {name:'沙子',top:[226,209,150],side:[216,199,140],bottom:[206,189,130]}
+];
+var world=new Uint8Array(W*H*D);
+function widx(x,y,z){return (y*D+z)*W+x;}
+function get(x,y,z){
+  if(y<0)return BEDROCK;
+  if(y>=H||x<0||x>=W||z<0||z>=D)return AIR;
+  return world[widx(x,y,z)];
+}
+function set(x,y,z,b){
+  if(x<0||x>=W||z<0||z>=D||y<0||y>=H)return;
+  world[widx(x,y,z)]=b;
+}
+function hash2(x,y,s){
+  var h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263)+Math.imul(s|0,1442695041);
+  h=Math.imul(h^(h>>>13),1274126177);
+  return ((h^(h>>>16))>>>0)/4294967295;
+}
+function noise2(x,y,s){
+  var xi=Math.floor(x), yi=Math.floor(y);
+  var xf=x-xi, yf=y-yi;
+  var u=xf*xf*(3-2*xf), v=yf*yf*(3-2*yf);
+  var a=hash2(xi,yi,s), b=hash2(xi+1,yi,s), c=hash2(xi,yi+1,s), d=hash2(xi+1,yi+1,s);
+  return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;
+}
+function fbm(x,y,s){
+  var t=0, amp=.5, f=1, norm=0;
+  for(var i=0;i<4;i++){ t+=noise2(x*f,y*f,s+i*101)*amp; norm+=amp; amp*=.5; f*=2; }
+  return t/norm;
+}
+function generate(){
+  world.fill(0);
+  for(var x=0;x<W;x++){
+    for(var z=0;z<D;z++){
+      var h=Math.floor(6+fbm(x/13,z/13,7)*26);
+      if(h<4)h=4; if(h>H-14)h=H-14;
+      var beach=(h<=SEA+1);
+      for(var y=0;y<=h;y++){
+        var b=STONE;
+        if(y===0)b=BEDROCK;
+        else if(y>=h-2)b=DIRT;
+        if(y===h)b=beach?SAND:(h>SEA+9?STONE:GRASS);
+        set(x,y,z,b);
+      }
+      for(var y2=h+1;y2<=SEA;y2++)set(x,y2,z,WATER);
+    }
+  }
+  for(var x2=0;x2<W;x2++)for(var z2=0;z2<D;z2++){
+    var h2=surfaceY(x2,z2);
+    for(var y3=1;y3<h2-3;y3++){
+      if(get(x2,y3,z2)===STONE&&hash2(x2*3+y3,z2*5-y3,42)<0.024)set(x2,y3,z2,ORE);
+    }
+  }
+}
+function surfaceY(x,z){
+  if(x<0||x>=W||z<0||z>=D)return 1;
+  for(var y=H-1;y>=0;y--){
+    var b=get(x,y,z);
+    if(b!==AIR&&b!==WATER)return y+1;
+  }
+  return 1;
+}
+/* ================= 玩家与相机 ================= */
+var P={x:48,z:48,footY:8,w:0.3,h:1.8,yaw:0.6,pitch:-0.1,invuln:0,vy:0,onGround:true,flying:false};
+var spawnX=48, spawnZ=48;
+function eyeY(){return P.footY+1.62;}
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function findSpawn(){
+  for(var r=0;r<14;r++){
+    for(var dx=-r;dx<=r;dx++)for(var dz=-r;dz<=r;dz++){
+      var x=Math.floor(W/2)+dx, z=Math.floor(D/2)+dz;
+      if(x<2||x>=W-2||z<2||z>=D-2)continue;
+      var sy=surfaceY(x,z);
+      if(sy>SEA+1&&get(x,sy-1,z)===GRASS){spawnX=x+0.5;spawnZ=z+0.5;P.x=spawnX;P.z=spawnZ;P.footY=sy;return;}
+    }
+  }
+  spawnX=Math.floor(W/2)+0.5;spawnZ=Math.floor(D/2)+0.5;P.x=spawnX;P.z=spawnZ;P.footY=surfaceY(Math.floor(W/2),Math.floor(D/2));
+}
+function teleport(){
+  P.x=spawnX;P.z=spawnZ;P.footY=surfaceY(Math.floor(spawnX),Math.floor(spawnZ));P.vy=0;P.onGround=true;P.invuln=2;
+}
+/* ================= 输入状态 ================= */
+var keys={}, stickVec={f:0,s:0}, mode='start', T=0;
+/* ================= 投影 ================= */
+var FOV=1.25, NEAR=0.12;
+function camSpace(wx,wy,wz){
+  var dx=wx-P.x, dy=wy-eyeY(), dz=wz-P.z;
+  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
+  var zc=dx*fx+dz*fz;
+  var xc=dx*(-fz)+dz*fx;
+  var cp=Math.cos(P.pitch), sp=Math.sin(P.pitch);
+  var y2=dy*cp-zc*sp;
+  var z2=zc*cp+dy*sp;
+  return {x:xc,y:y2,z:z2};
+}
+function projPt(c){
+  return {x:viewW/2+focal*c.x/c.z, y:viewH/2-focal*c.y/c.z, z:c.z};
+}
+var viewW=800, viewH=480, focal=400;
+var FACES=[
+ {d:[0,1,0], c:[[0,1,0],[1,1,0],[1,1,1],[0,1,1]], sh:1.0, kind:'top'},
+ {d:[0,-1,0],c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]], sh:.5, kind:'bot'},
+ {d:[1,0,0], c:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]], sh:.8, kind:'side'},
+ {d:[-1,0,0],c:[[0,0,0],[0,1,0],[0,1,1],[0,0,1]], sh:.8, kind:'side'},
+ {d:[0,0,1], c:[[0,0,1],[0,1,1],[1,1,1],[1,0,1]], sh:.65,kind:'side'},
+ {d:[0,0,-1],c:[[0,0,0],[1,0,0],[1,1,0],[0,1,0]], sh:.65,kind:'side'}
+];
+var COLSTR=[];
+function buildColors(){
+  COLSTR=[];
+  for(var b=1;b<BLOCKS.length;b++){
+    var row=[];
+    for(var k=0;k<3;k++){
+      var base=(k===0?BLOCKS[b].top:(k===1?BLOCKS[b].bottom:BLOCKS[b].side));
+      var arr=[];
+      for(var j=0;j<4;j++){
+        var mul=(0.94+j*0.04)*(k===0?1:(k===1?0.5:0.8));
+        arr.push('rgb('+Math.round(base[0]*mul)+','+Math.round(base[1]*mul)+','+Math.round(base[2]*mul)+')');
+      }
+      row.push(arr);
+    }
+    COLSTR.push(row);
+  }
+}
+function clipNear(poly){
+  var out=[];
+  for(var i=0;i<poly.length;i++){
+    var a=poly[i], b2=poly[(i+1)%poly.length];
+    var ain=a.z>=NEAR, bin=b2.z>=NEAR;
+    if(ain)out.push(a);
+    if(ain!==bin){
+      var t=(NEAR-a.z)/(b2.z-a.z);
+      out.push({x:a.x+(b2.x-a.x)*t, y:a.y+(b2.y-a.y)*t, z:NEAR});
+    }
+  }
+  return out;
+}
+function render(){
+  viewW=cv.width||800; viewH=cv.height||480;
+  focal=(viewH/2)/Math.tan(FOV/2);
+  var g=ctx.createLinearGradient(0,0,0,viewH);
+  g.addColorStop(0,'#5db4ee'); g.addColorStop(0.6,'#a6d8f8'); g.addColorStop(1,'#cfe9d8');
+  ctx.fillStyle=g; ctx.fillRect(0,0,viewW,viewH);
+  var list=[];
+  collectFaces(list);
+  collectSprites(list);
+  list.sort(function(a,b2){return b2.depth-a.depth;});
+  for(var i=0;i<list.length;i++)drawItem(list[i]);
+  if(get(Math.floor(P.x),Math.floor(eyeY()),Math.floor(P.z))===WATER){
+    ctx.fillStyle='rgba(40,90,200,.32)'; ctx.fillRect(0,0,viewW,viewH);
+  }
+  drawCrosshair();
+}
+function collectFaces(list){
+  var R=11;
+  var x0=Math.max(0,Math.floor(P.x)-R), x1=Math.min(W-1,Math.floor(P.x)+R);
+  var z0=Math.max(0,Math.floor(P.z)-R), z1=Math.min(D-1,Math.floor(P.z)+R);
+  var y0=Math.max(0,Math.floor(P.footY)-14), y1=Math.min(H-1,Math.floor(P.footY)+20);
+  var camFX=Math.floor(P.x),camFZ=Math.floor(P.z),camFY=Math.floor(P.footY),camEY=Math.floor(eyeY());
+  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
+  for(var x=x0;x<=x1;x++)for(var z=z0;z<=z1;z++){
+    var top=surfaceY(x,z);
+    for(var y=y0;y<=Math.min(top-1,y1);y++){
+      var b=get(x,y,z);
+      if(b===AIR)continue;
+      for(var fi=0;fi<6;fi++){
+        var F=FACES[fi];
+        var nb=get(x+F.d[0],y+F.d[1],z+F.d[2]);
+        var nbx=x+F.d[0],nby=y+F.d[1],nbz=z+F.d[2];
+        var isWater=(b===WATER);
+        if(!(nb===AIR||(isWater&&nb!==WATER)||(nb===WATER&&b!==WATER)))continue;
+        if(isWater&&fi!==0&&get(x,y+1,z)!==AIR)continue;
+        var cx2=x+0.5+F.d[0]*0.5, cy2=y+0.5+F.d[1]*0.5, cz2=z+0.5+F.d[2]*0.5;
+        var camCell=(nbx===camFX&&nbz===camFZ&&(nby===camFY||nby===camEY));
+        if(!camCell&&F.d[0]*(P.x-cx2)+F.d[1]*(eyeY()-cy2)+F.d[2]*(P.z-cz2)<=0)continue;
+        var poly=[];
+        for(var ci=0;ci<4;ci++){
+          var c0=F.c[ci];
+          var wy=(isWater&&fi===0)?y+0.88:y+c0[1];
+          poly.push(camSpace(x+c0[0],wy,z+c0[2]));
+        }
+        var cl=clipNear(poly);
+        if(cl.length<3)continue;
+        var depth=0;
+        for(var pi=0;pi<cl.length;pi++)depth+=cl[pi].z;
+        depth/=cl.length;
+        var shade=F.sh*(0.94+hash2(x*7+y*13,z*11+y*3,99)*0.12);
+        var jIdx=clamp(Math.floor(shade*10),0,3);
+        var kindIdx=(F.kind==='top'?0:(F.kind==='bot'?1:2));
+        var col=COLSTR[b-1][kindIdx][jIdx];
+        var alpha=BLOCKS[b].alpha||1;
+        var pts=[];
+        for(var pi2=0;pi2<cl.length;pi2++)pts.push(projPt(cl[pi2]));
+        list.push({depth:depth,kind:'q',pts:pts,col:col,alpha:alpha});
+      }
+    }
+  }
+  return list;
+}
+function collectSprites(list){
+  var i,t,cs,p,px,hpx;
+  for(i=0;i<wilds.length;i++){
+    t=wilds[i];
+    cs=camSpace(t.x,t.y+0.85,t.z);
+    if(cs.z<0.3)continue;
+    p=projPt(cs);
+    hpx=Math.max(2,Math.round(focal*1.3/cs.z));
+    px=Math.max(1,Math.round(hpx/16));
+    list.push({depth:cs.z,kind:'sp',key:t.pix,x:p.x-hpx/2,y:p.y-hpx,px:px,alpha:1,white:t.hurtT>0&&(Math.floor(T*14)%2===0)});
+  }
+  for(i=0;i<enemies.length;i++){
+    t=enemies[i];
+    cs=camSpace(t.x,t.y+0.9,t.z);
+    if(cs.z<0.3)continue;
+    p=projPt(cs);
+    hpx=Math.max(2,Math.round(focal*(t.isLegend?2.4:1.7)/cs.z));
+    px=Math.max(1,Math.round(hpx/16));
+    list.push({depth:cs.z,kind:'sp',key:t.pix,x:p.x-hpx/2,y:p.y-hpx,px:px,alpha:1,white:t.fuse>0?(Math.floor(T*8)%2===0):(t.hurtT>0&&(Math.floor(T*14)%2===0))});
+  }
+  for(var fi=0;fi<followers.length;fi++){
+    t=followers[fi];
+    cs=camSpace(t.x,t.y+0.7,t.z);
+    if(cs.z>=0.3){
+      p=projPt(cs);
+      hpx=Math.max(2,Math.round(focal*1.1/cs.z));
+      px=Math.max(1,Math.round(hpx/16));
+      list.push({depth:cs.z,kind:'sp',key:t.mon.pix,x:p.x-hpx/2,y:p.y-hpx,px:px,alpha:1});
+    }
+  }
+  for(i=0;i<parts.length;i++){
+    var pt=parts[i];
+    cs=camSpace(pt.x,pt.y,pt.z);
+    if(cs.z<0.25)continue;
+    p=projPt(cs);
+    var s=Math.max(1,Math.round(focal*0.09/cs.z));
+    list.push({depth:cs.z,kind:'pt',x:p.x,y:p.y,s:s,col:pt.col,alpha:clamp(pt.life*2,0,1)});
+  }
+  for(i=0;i<shots.length;i++){
+    var sh=shots[i];
+    cs=camSpace(sh.x,sh.y,sh.z);
+    if(cs.z<0.25)continue;
+    p=projPt(cs);
+    list.push({depth:cs.z,kind:'ball',x:p.x,y:p.y,s:Math.max(2,Math.round(focal*0.16/cs.z)),alpha:1});
+  }
+  for(i=0;i<lshots.length;i++){
+    var ls=lshots[i];
+    cs=camSpace(ls.x,ls.y,ls.z);
+    if(cs.z<0.25)continue;
+    p=projPt(cs);
+    list.push({depth:cs.z,kind:'pt',x:p.x,y:p.y,s:Math.max(3,Math.round(focal*(ls.big?0.22:0.14)/cs.z)),col:ls.col,alpha:1});
+  }
+  for(i=0;i<floats.length;i++){
+    var ft=floats[i];
+    cs=camSpace(ft.x,ft.y,ft.z);
+    if(cs.z<0.3)continue;
+    p=projPt(cs);
+    list.push({depth:cs.z-0.02,kind:'txt',x:p.x,y:p.y,txt:ft.txt,col:ft.col,s:Math.max(12,Math.round(focal*0.5/cs.z)),alpha:clamp(ft.life*2.2,0,1)});
+  }
+  return list;
+}
+function drawItem(it){
+  if(it.kind==='q'){
+    ctx.save();
+    ctx.globalAlpha=it.alpha;
+    ctx.fillStyle=it.col;
+    ctx.beginPath();
+    ctx.moveTo(it.pts[0].x,it.pts[0].y);
+    for(var i=1;i<it.pts.length;i++)ctx.lineTo(it.pts[i].x,it.pts[i].y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if(it.kind==='sp'){
+    drawPix(ctx,it.key,it.x,it.y,it.px||4,{white:it.white,alpha:it.alpha});
+    return;
+  }
+  if(it.kind==='pt'){
+    ctx.save();ctx.globalAlpha=it.alpha;ctx.fillStyle=it.col;
+    ctx.fillRect(it.x-it.s/2,it.y-it.s/2,it.s,it.s);ctx.restore();
+    return;
+  }
+  if(it.kind==='txt'){
+    ctx.save();ctx.globalAlpha=it.alpha;
+    ctx.font='800 '+it.s+'px sans-serif';ctx.textAlign='center';
+    ctx.lineWidth=Math.max(2,Math.round(it.s/5));ctx.strokeStyle='rgba(10,12,24,.9)';
+    ctx.strokeText(it.txt,it.x,it.y);
+    ctx.fillStyle=it.col;ctx.fillText(it.txt,it.x,it.y);
+    ctx.restore();
+    return;
+  }
+  if(it.kind==='ball'){
+    drawPix(ctx,'球',it.x-it.s/2,it.y-it.s/2,Math.max(1,Math.round(it.s/12)),{alpha:it.alpha});
+  }
+}
+function drawCrosshair(){
+  var cx2=viewW/2, cy2=viewH/2;
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  ctx.fillRect(cx2-9,cy2-1.5,18,3);
+  ctx.fillRect(cx2-1.5,cy2-9,3,18);
+}
+/* ================= 射线挖掘 ================= */
+function raycast(maxD){
+  var ox=P.x, oy=eyeY(), oz=P.z;
+  var cp=Math.cos(P.pitch);
+  var dx=Math.cos(P.yaw)*cp, dy=Math.sin(P.pitch), dz=Math.sin(P.yaw)*cp;
+  var x=Math.floor(ox),y=Math.floor(oy),z=Math.floor(oz);
+  var stepX=dx>0?1:(dx<0?-1:0), stepY=dy>0?1:(dy<0?-1:0), stepZ=dz>0?1:(dz<0?-1:0);
+  var dX=dx!==0?Math.abs(1/dx):1e30, dY=dy!==0?Math.abs(1/dy):1e30, dZ=dz!==0?Math.abs(1/dz):1e30;
+  var tmx=dx>0?(x+1-ox)/dx:(dx<0?(x-ox)/dx:1e30);
+  var tmy=dy>0?(y+1-oy)/dy:(dy<0?(y-oy)/dy:1e30);
+  var tmz=dz>0?(z+1-oz)/dz:(dz<0?(z-oz)/dz:1e30);
+  var t=0, nx=0,ny=0,nz=0;
+  for(var i=0;i<256;i++){
+    var b=get(x,y,z);
+    if(b!==AIR&&b!==WATER){return {x:x,y:y,z:z,nx:nx,ny:ny,nz:nz,b:b};}
+    if(tmx<tmy&&tmx<tmz){x+=stepX;t=tmx;tmx+=dX;nx=-stepX;ny=0;nz=0;}
+    else if(tmy<tmz){y+=stepY;t=tmy;tmy+=dY;nx=0;ny=-stepY;nz=0;}
+    else{z+=stepZ;t=tmz;tmz+=dZ;nx=0;ny=0;nz=-stepZ;}
+    if(t>maxD)return null;
+  }
+  return null;
+}
+function raycastAimed(maxD){
+  var hit=raycast(maxD);
+  if(hit)return hit;
+  var off=[[-0.12,0],[0.12,0],[0,-0.12],[0,0.12]];
+  var oy0=P.yaw,op0=P.pitch,best=null;
+  for(var i=0;i<off.length;i++){
+    P.yaw=oy0+off[i][0];P.pitch=clamp(op0+off[i][1],-1.55,1.55);
+    best=raycast(maxD);
+    if(best)break;
+  }
+  P.yaw=oy0;P.pitch=op0;
+  return best;
+}
+/* ================= 挖 / 放 / 打 ================= */
+function aimEnemy(){
+  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
+  var best=null, bd=3.4;
+  var all=enemies.concat(wilds);
+  for(var i=0;i<all.length;i++){
+    var t=all[i];
+    var dx=t.x-P.x, dz=t.z-P.z;
+    var d=Math.sqrt(dx*dx+dz*dz);
+    if(d<bd&&d>0.001){
+      var dot=(dx*fx+dz*fz)/d;
+      if(dot>0.8){bd=d;best=t;}
+    }
+  }
+  return best;
+}
+function punch(t){
+  stats.punches++;
+  t.hurtT=0.3;
+  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
+  t.x=clamp(t.x+fx*0.45,0.5,W-0.5); t.z=clamp(t.z+fz*0.45,0.5,D-0.5);
+  burst(t.x,t.y+0.8,t.z,'#ffd93b',6);
+  floats.push({x:t.x,y:t.y+1.5,z:t.z,txt:'-3',col:'#ffd93b',life:0.9});
+  if(t.isLegend){
+    t.hp-=3;
+    if(t.hp<=0){legendDefeated(t);return;}
+    msg('打中'+t.name+'一下！（-3，血少更容易收服）');
+    return;
+  }
+  if(t.isFoe){
+    t.hp-=3;
+    if(t.hp<=0){
+      removeEnemy(t);
+      st.balls++;
+      msg('打倒了'+t.name+'！精灵球 +1（共'+st.balls+'个）');
+      syncHUD();
+    } else msg('打中'+t.name+'一下！（-3）');
+  } else {
+    t.hp-=3;
+    if(t.hp<=0){removeWild(t);msg('打倒了野生'+t.name+'！下次想抓它就别打它');}
+    else msg('打中野生'+t.name+'一下！（-3，血少更容易抓）');
+  }
+}
+function mineBlock(){
+  var hit=raycastAimed(5.5);
+  if(!hit){msg('对准方块再挖（站近一点、往下看）');return false;}
+  if(hit.b===BEDROCK){msg('基岩挖不动！');return false;}
+  var b=hit.b;
+  set(hit.x,hit.y,hit.z,AIR);
+  burst(hit.x+0.5,hit.y+0.5,hit.z+0.5,b===ORE?'#f6cc50':(b===WATER?'#4084d7':'#9a7a52'),8);
+  if(b===ORE){st.balls+=2;msg('挖到宝可矿！精灵球 +2（共'+st.balls+'个）');}
+  else if(b===GRASS){st.inv[0]++;msg('挖到草方块！');}
+  else if(b===DIRT||b===SAND){st.inv[1]++;msg('挖到泥土！');}
+  else if(b===STONE){st.inv[2]++;msg('挖到石头！');}
+  else msg('挖掉了！');
+  syncHUD();
+  return true;
+}
+function placeCrosshair(){
+  var hit=raycastAimed(5.5);
+  if(!hit){msg('对准方块再放');return false;}
+  var nx2=hit.x+hit.nx, ny2=hit.y+hit.ny, nz2=hit.z+hit.nz;
+  if(nx2<0||nx2>=W||ny2<0||ny2>=H||nz2<0||nz2>=D){msg('那里放不下');return false;}
+  var cur=get(nx2,ny2,nz2);
+  if(cur!==AIR&&cur!==WATER){msg('那里放不下');return false;}
+  if(st.inv[st.slot]<=0){msg('这种方块没有了，先去挖一些吧');return false;}
+  set(nx2,ny2,nz2,st.slot===0?GRASS:(st.slot===1?DIRT:STONE));
+  if(collidesAt(P.x,P.footY,P.z)){
+    var fx=Math.floor(P.x), fz=Math.floor(P.z), fy=Math.floor(P.footY+0.02);
+    if(nx2===fx&&nz2===fz&&ny2===fy){P.footY=ny2+1.02;P.vy=0;P.onGround=true;}
+    else{set(nx2,ny2,nz2,cur);msg('那里放不下（会卡住自己）');return false;}
+  }
+  st.inv[st.slot]--;
+  burst(nx2+0.5,ny2+0.5,nz2+0.5,'#c8b48a',5);
+  msg('放好了！');
+  syncHUD();
+  return true;
+}
+function crosshairAction(){
+  var e=aimEnemy();
+  if(e){punch(e);return;}
+  mineBlock();
+}
+/* ================= 粒子 ================= */
+var parts=[], shots=[], floats=[];
+function burst(x,y,z,col,n){
+  for(var i=0;i<n;i++){
+    parts.push({x:x,y:y,z:z,vx:(Math.random()-0.5)*3,vy:Math.random()*3+1,vz:(Math.random()-0.5)*3,life:0.6+Math.random()*0.5,col:col});
+  }
+}
+function updateParts(dt){
+  for(var i=parts.length-1;i>=0;i--){
+    var p=parts[i];
+    p.vy-=9*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt; p.life-=dt;
+    if(p.life<=0)parts.splice(i,1);
+  }
+}
+function updateFloats(dt){
+  for(var i=floats.length-1;i>=0;i--){
+    var f=floats[i];
+    f.life-=dt;f.y+=dt*0.9;
+    if(f.life<=0)floats.splice(i,1);
+  }
+}
+/* ================= 消息 ================= */
+var msgT=0;
+function msg(s){
+  var el=document.getElementById('msg');
+  if(el){el.textContent=s;el.style.opacity='1';}
+  msgT=2.2;
+}
+/* ================= 移动 ================= */
+var stuckT=0;
+function moveVector(){
+  var f=0,s2=0;
+  if(keys['w']||keys['arrowup'])f+=1;
+  if(keys['s']||keys['arrowdown'])f-=1;
+  if(keys['a'])s2-=1;
+  if(keys['d'])s2+=1;
+  f=clamp(f+stickVec.f,-1,1);
+  s2=clamp(s2+stickVec.s,-1,1);
+  return {f:f,s:s2};
+}
+function solidAt(x,y,z){var b=get(x,y,z);return b!==AIR&&b!==WATER;}
+var TOUCH_UP=false, TOUCH_DOWN=false, lastSpace=0;
+function setFly(on){
+  P.flying=on;P.vy=0;
+  var d=document.getElementById('btnDown');
+  if(d)d.style.display=on?'block':'none';
+  msg(on?'飞行模式：空格/跳=上升，Shift/降=下降，再连按两下退出':'行走模式');
+}
+function jumpPressed(){
+  var t=now();
+  var dbl=(t-lastSpace)<280;
+  lastSpace=t;
+  if(dbl){setFly(!P.flying);lastSpace=0;return;}
+  if(P.flying){P.vy=7.5;return;}
+  if(P.onGround){P.vy=8.4;P.onGround=false;}
+}
+function collidesAt(px,py,pz){
+  var w=P.w,h=P.h;
+  var x0=Math.floor(px-w),x1=Math.floor(px+w);
+  var y0=Math.floor(py),y1=Math.floor(py+h);
+  var z0=Math.floor(pz-w),z1=Math.floor(pz+w);
+  for(var x=x0;x<=x1;x++)for(var y=y0;y<=y1;y++)for(var z=z0;z<=z1;z++){
+    var b=get(x,y,z);
+    if(b!==AIR&&b!==WATER)return true;
+  }
+  return false;
+}
+function moveAxis(axis,delta){
+  if(!delta)return false;
+  var step=delta>0?1:-1,total=Math.abs(delta),moved=0;
+  while(moved<total-1e-9){
+    var d=Math.min(0.04,total-moved)*step;
+    var nx=P.x,ny=P.footY,nz=P.z;
+    if(axis==='x')nx+=d;else if(axis==='y')ny+=d;else nz+=d;
+    if(collidesAt(nx,ny,nz)){
+      if(axis==='y'){if(d<0)P.onGround=true;P.vy=0;}
+      return false;
+    }
+    P.x=nx;P.footY=ny;P.z=nz;
+    moved+=Math.abs(d);
+  }
+  return true;
+}
+function tryMove(dx,dz){
+  if(dx===0&&dz===0)return false;
+  var mx=moveAxis('x',dx), mz=moveAxis('z',dz);
+  if(mx||mz)return true;
+  // 撞上1格高的坡/台阶自动踩上去：脚抬高1格再横移，之后重力落回台阶顶
+  if(!P.flying&&P.onGround){
+    var y0=P.footY,clear=true;
+    for(var h=0.25;h<=1.05;h+=0.25){
+      P.footY=y0+h;
+      if(collidesAt(P.x,P.footY,P.z)){clear=false;break;}
+    }
+    if(clear){
+      mx=moveAxis('x',dx);mz=moveAxis('z',dz);
+      if(mx||mz)return true;
+    }
+    P.footY=y0;
+  }
+  return false;
+}
+function updatePlayer(dt){
+  if(keys['arrowleft'])P.yaw-=2.4*dt;
+  if(keys['arrowright'])P.yaw+=2.4*dt;
+  var mv=moveVector();
+  var speed=P.flying?9:4.2;
+  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
+  var rx=-fz, rz=fx;
+  var dx=(fx*mv.f+rx*mv.s)*speed*dt;
+  var dz=(fz*mv.f+rz*mv.s)*speed*dt;
+  var moved=tryMove(dx,dz)||tryMove(dx,0)||tryMove(0,dz);
+  P.x=clamp(P.x,0.3,W-0.3); P.z=clamp(P.z,0.3,D-0.3);
+  if(P.flying){
+    var vert=((keys[' ']||TOUCH_UP)?8:0)-((keys['shift']||TOUCH_DOWN)?8:0);
+    P.vy+=(vert-P.vy)*Math.min(1,10*dt);
+    if(vert===0)P.vy*=0.85;
+    var nyF=P.footY+P.vy*dt;
+    if(nyF>H-2.2){nyF=H-2.2;P.vy=0;}
+    moveAxis('y',nyF-P.footY);
+    P.onGround=collidesAt(P.x,P.footY-0.06,P.z)&&!collidesAt(P.x,P.footY,P.z);
+  } else {
+    P.onGround=false;
+    P.vy-=26*dt;
+    if(P.vy<-32)P.vy=-32;
+    moveAxis('y',P.vy*dt);
+  }
+  var prog=(mv.f!==0||mv.s!==0)?(moved?1:0):0;
+  if(prog>0&&!moved){stuckT+=dt;if(stuckT>4){teleport();msg('卡住了？送你回出生点！');stuckT=0;}}
+  else stuckT=0;
+  // 走过的草地方程（遇怪保底用）
+  if(moved){
+    var colB=get(Math.floor(P.x),Math.floor(P.footY)-1,Math.floor(P.z));
+    var movedD=Math.abs(dx)+Math.abs(dz);
+    if(colB===GRASS)grassWalk+=movedD;
+    totalWalk+=movedD;
+    lastPX=P.x;lastPZ=P.z;
+  }
+}
+var grassWalk=0, totalWalk=0, lastPX=48, lastPZ=48;
+function hurtPlayer(dmg,srcName){
+  if(mode!=='world'||P.invuln>0)return;
+  st.hp-=dmg;
+  P.invuln=0.8;
+  burst(P.x,P.footY+1,P.z,'#e63946',7);
+  msg('被'+srcName+'打到了！-'+dmg+' 血');
+  if(st.hp<=0){
+    st.hp=st.maxHp;
+    stats.deaths++;
+    teleport();
+    msg('你被击败了！回到出生点，大家满血，一切还在！');
+  }
+  syncHUD();
+}
+/* ================= 输入绑定 ================= */
+function bindHold(el,fn){
+  el.addEventListener('pointerdown',function(e){e.preventDefault();fn();el._hold=setInterval(function(){if(el._down)fn();},380);el._down=true;});
+  el.addEventListener('pointerup',function(){el._down=false;if(el._hold){clearInterval(el._hold);el._hold=null;}});
+  el.addEventListener('pointercancel',function(){el._down=false;if(el._hold){clearInterval(el._hold);el._hold=null;}});
+}
+function bindTap(el,fn){
+  el.addEventListener('pointerdown',function(e){e.preventDefault();fn();});
+}
+function bindInput(){
+  window.addEventListener('keydown',function(e){
+    var k=(e.key||'').toLowerCase();
+    keys[k]=true;
+    if(e.repeat)return;
+    if(k===' '){if(mode==='world'){e.preventDefault();jumpPressed();}return;}
+    if(k==='f'&&mode==='world'){setFly(!P.flying);return;}
+    if(mode==='world'){
+      if(k==='e')throwBallNow();
+      if(k==='1')selSlot(0); if(k==='2')selSlot(1); if(k==='3')selSlot(2);
+    }
+  });
+  window.addEventListener('keyup',function(e){keys[(e.key||'').toLowerCase()]=false;});
+  window.addEventListener('blur',function(){keys={};stickVec.f=0;stickVec.s=0;});
+  var look=null;
+  cv.addEventListener('pointerdown',function(e){
+    if(mode!=='world')return;
+    if(e.pointerType!=='touch'&&e.button!==0&&e.button!==2)return;
+    look={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,t0:now()};
+    if(cv.setPointerCapture){try{cv.setPointerCapture(e.pointerId);}catch(err){}}
+  });
+  cv.addEventListener('pointermove',function(e){
+    if(!look||e.pointerId!==look.id)return;
+    var dx=e.clientX-look.x, dy2=e.clientY-look.y;
+    look.x=e.clientX;look.y=e.clientY;
+    look.moved+=Math.abs(dx)+Math.abs(dy2);
+    if(mode==='world'){
+      P.yaw+=dx*0.0045;
+      P.pitch=clamp(P.pitch+dy2*0.0045,-1.35,1.35);
+    }
+  });
+  cv.addEventListener('pointerup',function(e){
+    if(!look||e.pointerId!==look.id)return;
+    if(look.moved<4&&now()-look.t0<300&&mode==='world')crosshairAction();
+    look=null;
+  });
+  var stEl=document.getElementById('stick');
+  var knob=document.getElementById('knob');
+  var sId=null;
+  stEl.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    sId=e.pointerId;
+    var r=stEl.getBoundingClientRect?stEl.getBoundingClientRect():{left:0,top:0,width:124,height:124};
+    stEl._cx=r.left+r.width/2; stEl._cy=r.top+r.height/2;
+    if(stEl.setPointerCapture){try{stEl.setPointerCapture(e.pointerId);}catch(err){}}
+  });
+  stEl.addEventListener('pointermove',function(e){
+    if(e.pointerId!==sId)return;
+    var dx=e.clientX-stEl._cx, dy2=e.clientY-stEl._cy;
+    var R=Math.max(28,(stEl.getBoundingClientRect?stEl.getBoundingClientRect().width:124)/2-14);
+    var d=Math.sqrt(dx*dx+dy2*dy2);
+    if(d>R){dx=dx/d*R;dy2=dy2/d*R;}
+    if(knob)knob.style.transform='translate('+dx+'px,'+dy2+'px)';
+    stickVec.f=clamp(-dy2/R,-1,1);
+    stickVec.s=clamp(dx/R,-1,1);
+  });
+  var stickOff=function(){sId=null;stickVec.f=0;stickVec.s=0;if(knob)knob.style.transform='translate(0px,0px)';};
+  stEl.addEventListener('pointerup',stickOff);
+  stEl.addEventListener('pointercancel',stickOff);
+  bindHold(document.getElementById('btnDig'),function(){if(mode==='world')crosshairAction();});
+  bindTap(document.getElementById('btnPlace'),function(){if(mode==='world')placeCrosshair();});
+  (function(){
+    var bt=document.getElementById('btnThrow'),bTd=null;
+    if(!bt)return;
+    bt.addEventListener('pointerdown',function(e){e.preventDefault();bTd={id:e.pointerId,x:e.clientX,y:e.clientY};});
+    bt.addEventListener('pointerup',function(e){
+      if(!bTd||e.pointerId!==bTd.id)return;
+      var mv=Math.abs(e.clientX-bTd.x)+Math.abs(e.clientY-bTd.y);
+      bTd=null;
+      if(mv<12&&mode==='world')throwBallNow();
+    });
+    bt.addEventListener('pointercancel',function(){bTd=null;});
+  })();
+  var jumpEl=document.getElementById('btnJump');
+  if(jumpEl){
+    jumpEl.addEventListener('pointerdown',function(e){e.preventDefault();if(mode!=='world')return;if(P.flying){TOUCH_UP=true;return;}jumpPressed();});
+    jumpEl.addEventListener('pointerup',function(){TOUCH_UP=false;});
+    jumpEl.addEventListener('pointercancel',function(){TOUCH_UP=false;});
+    jumpEl.addEventListener('pointerleave',function(){TOUCH_UP=false;});
+  }
+  var flyEl=document.getElementById('btnFly');
+  if(flyEl){
+    flyEl.addEventListener('pointerdown',function(e){e.preventDefault();if(mode!=='world')return;setFly(!P.flying);});
+  }
+  var downEl=document.getElementById('btnDown');
+  if(downEl){
+    downEl.addEventListener('pointerdown',function(e){e.preventDefault();TOUCH_DOWN=true;});
+    downEl.addEventListener('pointerup',function(){TOUCH_DOWN=false;});
+    downEl.addEventListener('pointercancel',function(){TOUCH_DOWN=false;});
+    downEl.addEventListener('pointerleave',function(){TOUCH_DOWN=false;});
+  }
+  for(var i=0;i<3;i++){
+    (function(idx){
+      document.getElementById('slot'+idx).addEventListener('pointerdown',function(e){e.preventDefault();selSlot(idx);});
+    })(i);
+  }
+  document.getElementById('btnStart').addEventListener('pointerdown',function(e){e.preventDefault();startGame();});
+  document.getElementById('btnDex').addEventListener('pointerdown',function(e){e.preventDefault();toggleDex();});
+  document.getElementById('dexClose').addEventListener('pointerdown',function(e){e.preventDefault();toggleDex(false);});
+}
+function now(){return (typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();}
+function selSlot(i){
+  st.slot=i;
+  for(var j=0;j<3;j++){
+    var el=document.getElementById('slot'+j);
+    if(el)el.classList[st.slot===j?'add':'remove']('sel');
+  }
+}
+/* ================= 全局状态 ================= */
+var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+var st={hp:20,maxHp:20,balls:10,inv:[6,6,6],slot:0,dex:[],ldex:[],team:[],active:-1};
+var stats={punches:0,deaths:0,zHits:0,booms:0,catches:0,throws:0,kills:0,wildSpawns:0};
+var wilds=[], enemies=[], followers=[], actives=[];
+var enemyTimer=8, wildTimer=4, wildAt=0, nextWildGap=2.2;
+/* ================= 野生宝可梦 ================= */
+function spawnWildAt(x,z){
+  if(wilds.length>=8)return null;
+  var sp=SPECIES[Math.floor(Math.random()*SPECIES.length)];
+  var m=newMon(sp);
+  var w={name:sp.name,pix:sp.name,x:x,z:z,y:surfaceY(Math.floor(x),Math.floor(z)),hp:m.hp,maxHp:m.maxHp,atk:m.atk,sp:m.sp,type:m.type,moves:m.moves,dir:Math.random()*6.28,turnT:0,hurtT:0,isWild:true};
+  wilds.push(w);
+  stats.wildSpawns++;
+  return w;
+}
+function spawnWildNear(){
+  var a=Math.random()*Math.PI*2, dd=5+Math.random()*4;
+  var x=clamp(P.x+Math.cos(a)*dd,1,W-1), z=clamp(P.z+Math.sin(a)*dd,1,D-1);
+  if(surfaceY(Math.floor(x),Math.floor(z))<=SEA){x=clamp(P.x+2,1,W-1);z=clamp(P.z+2,1,D-1);}
+  return spawnWildAt(x,z);
+}
+function removeWild(w){var i=wilds.indexOf(w);if(i>=0)wilds.splice(i,1);}
+function updateWilds(dt){
+  wildTimer-=dt;
+  if(wildTimer<=0){wildTimer=4;if(wilds.length<6)spawnWildNear();}
+  if(grassWalk-wildAt>=nextWildGap&&wilds.length<7){
+    spawnWildNear();wildAt=grassWalk;nextWildGap=2.2+Math.random()*2.2;
+  }
+  for(var i=0;i<wilds.length;i++){
+    var w=wilds[i];
+    var ddx0=w.x-P.x,ddz0=w.z-P.z;
+    if(ddx0*ddx0+ddz0*ddz0>576){removeWild(w);i--;continue;}
+    if(w.hurtT>0)w.hurtT-=dt;
+    w.turnT-=dt;
+    if(w.turnT<=0){
+      w.turnT=1+Math.random()*1.5;
+      w.dir=(Math.random()<0.35)?null:Math.random()*6.28;
+    }
+    if(w.dir!=null){
+      var nx=w.x+Math.cos(w.dir)*0.8*dt, nz=w.z+Math.sin(w.dir)*0.8*dt;
+      var sy=surfaceY(Math.floor(nx),Math.floor(nz));
+      if(nx>0.6&&nx<W-0.6&&nz>0.6&&nz<D-0.6&&sy>SEA&&Math.abs(sy-w.y)<=1){
+        w.x=nx;w.z=nz;w.y=surfaceY(Math.floor(nx),Math.floor(nz));
+      } else w.dir=Math.random()*6.28;
+    }
+  }
+}
+/* ================= 僵尸 / 苦力怕 ================= */
+function spawnEnemy(kind,dist){
+  if(normalFoes()>=3)return null;
+  kind=kind||(Math.random()<0.6?'僵尸':'苦力怕');
+  var a=Math.random()*Math.PI*2;
+  var dd=(dist==null)?(7+Math.random()*6):dist;
+  var x=clamp(P.x+Math.cos(a)*dd,1,W-1), z=clamp(P.z+Math.sin(a)*dd,1,D-1);
+  var e={kind:kind,pix:kind,name:kind,type:(kind==='僵尸'?'普通':'草'),x:x,z:z,y:surfaceY(Math.floor(x),Math.floor(z)),hp:(kind==='僵尸'?30:24),maxHp:(kind==='僵尸'?30:24),fuse:0,hitCd:0,hurtT:0,isFoe:true};
+  enemies.push(e);
+  return e;
+}
+function removeEnemy(e){var i=enemies.indexOf(e);if(i>=0)enemies.splice(i,1);}
+function updateEnemies(dt){
+  enemyTimer-=dt;
+  if(enemyTimer<=0){enemyTimer=6;if(normalFoes()<2)spawnEnemy();}
+  for(var i=enemies.length-1;i>=0;i--){
+    var e=enemies[i];
+    if(e.isLegend)continue;
+    if(e.hurtT>0)e.hurtT-=dt;
+    e.hitCd-=dt;
+    var dx=P.x-e.x, dz=P.z-e.z, d=Math.sqrt(dx*dx+dz*dz);
+    e.y=surfaceY(Math.floor(e.x),Math.floor(e.z));
+    if(e.kind==='僵尸'){
+      if(d<10&&d>0.001){e.x+=dx/d*1.6*dt;e.z+=dz/d*1.6*dt;}
+      if(d<1.15&&e.hitCd<=0){
+        e.hitCd=1.2;
+        if(P.invuln<=0){hurtPlayer(2,'僵尸');stats.zHits++;}
+      }
+    } else {
+      if(e.fuse>0){
+        e.fuse-=dt;
+        if(e.fuse<=0){explode(e);continue;}
+      } else if(d<8&&d>0.001){e.x+=dx/d*1.9*dt;e.z+=dz/d*1.9*dt;}
+      if(d<1.9&&e.fuse<=0){e.fuse=1.5;msg('苦力怕开始闪白了！快跑！');}
+    }
+    e.x=clamp(e.x,0.5,W-0.5);e.z=clamp(e.z,0.5,D-0.5);
+  }
+}
+function explode(e){
+  stats.booms++;
+  burst(e.x,e.y+0.8,e.z,'#ffca3a',20);
+  burst(e.x,e.y+0.8,e.z,'#8a8a92',14);
+  var dx=P.x-e.x, dy=(P.footY+0.5)-(e.y+0.5), dz=P.z-e.z;
+  var d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+  if(d<2.8){var dmg=Math.max(2,Math.round(11*(1-d/2.8)));hurtPlayer(dmg,'苦力怕');}
+  var x0=Math.floor(e.x-1.9), x1=Math.floor(e.x+1.9);
+  var z0=Math.floor(e.z-1.9), z1=Math.floor(e.z+1.9);
+  for(var x=x0;x<=x1;x++)for(var z=z0;z<=z1;z++)for(var y=Math.max(1,e.y-2);y<=Math.min(H-2,e.y+1);y++){
+    var ddx=x+0.5-e.x, ddy=y+0.5-(e.y+0.5), ddz=z+0.5-e.z;
+    if(Math.sqrt(ddx*ddx+ddy*ddy+ddz*ddz)<1.9){
+      var b=get(x,y,z);
+      if(b!==AIR&&b!==BEDROCK&&b!==WATER)set(x,y,z,AIR);
+    }
+  }
+  removeEnemy(e);
+  msg('苦力怕爆炸了！小心脚下的坑！');
+}
+/* ================= 传说宝可梦（累计收服满10只后依次现身） ================= */
+var LEGENDS=[
+ {name:'烈空座',pix:'烈空座',type:'龙',hp:260,atk:20,spd:2.2,hover:3.0,atkInt:1.9,dmg:4,n:1,bspd:7,col:'#7ec850',aoe:0},
+ {name:'奇拉蒂娜',pix:'奇拉蒂娜',type:'幽灵',hp:340,atk:24,spd:2.4,hover:3.2,atkInt:1.7,dmg:5,n:1,bspd:7.5,col:'#b9a0d8',aoe:0},
+ {name:'阿尔宙斯',pix:'阿尔宙斯',type:'普通',hp:440,atk:28,spd:2.6,hover:3.4,atkInt:1.5,dmg:6,n:3,bspd:8,col:'#ffd93b',aoe:0},
+ {name:'末影龙',pix:'末影龙',type:'龙',hp:680,atk:34,spd:3.0,hover:3.8,atkInt:1.4,dmg:8,n:1,bspd:6.5,col:'#7b6cff',aoe:2.6}
+];
+var legendNow=-1, legendDone=0, legendGapT=0, legendGapKind=0, legendGapStage=0;
+var lshots=[];
+function normalFoes(){var n=0;for(var i=0;i<enemies.length;i++)if(!enemies[i].isLegend)n++;return n;}
+function spawnLegend(stage){
+  var L=LEGENDS[stage];
+  var a=Math.random()*Math.PI*2;
+  var dd=12+Math.random()*6;
+  var x=clamp(P.x+Math.cos(a)*dd,3,W-3), z=clamp(P.z+Math.sin(a)*dd,3,D-3);
+  var e={kind:'传说',pix:L.pix,name:L.name,type:L.type,stage:stage,isLegend:true,isFoe:true,
+    x:x,z:z,y:surfaceY(Math.floor(x),Math.floor(z))+L.hover,
+    hp:L.hp,maxHp:L.hp,atk:L.atk,sp:18+stage*3,moves:MOVES[L.name],
+    hurtT:0,atkT:1.5,flyA:Math.random()*Math.PI*2,chargeT:0,chargeCd:5,cvx:0,cvz:0,hitCd:0};
+  enemies.push(e);
+  legendNow=stage;
+  burst(e.x,e.y+0.5,e.z,L.col,14);
+  burst(e.x,e.y+1.2,e.z,'#ffffff',10);
+  msg('传说宝可梦 '+L.name+' 现身了！用精灵球收服它！（血越少越好抓）');
+  return e;
+}
+function legendDefeated(l){
+  removeEnemy(l);
+  legendNow=-1;
+  legendGapKind=2;legendGapStage=l.stage;legendGapT=40;
+  burst(l.x,l.y+0.6,l.z,'#ffffff',20);
+  msg(l.name+' 被打倒了，化成光飞走了……40秒后还会回来！');
+}
+function legendCaptured(stage){
+  legendDone=stage+1;
+  legendNow=-1;
+  burst(P.x,P.footY+1,P.z,LEGENDS[stage].col,24);
+  if(legendDone<LEGENDS.length){
+    legendGapKind=1;legendGapStage=legendDone;legendGapT=3;
+    msg('传说收服！'+LEGENDS[stage].name+' 加入了传说图鉴！（'+legendDone+'/4）更强的气息正在靠近……');
+  } else {
+    msg('四只传说全部收服！你就是传说中的训练家！');
+  }
+}
+function fireLegendShots(e){
+  var L=LEGENDS[e.stage];
+  var dx=P.x-e.x, dz=P.z-e.z;
+  var hd=Math.sqrt(dx*dx+dz*dz)||1;
+  var base=Math.atan2(dz,dx);
+  var pitch=Math.atan2((P.footY+1.0)-e.y,hd);
+  var cp=Math.cos(pitch);
+  for(var i=0;i<L.n;i++){
+    var ang=base+(i-(L.n-1)/2)*0.17;
+    lshots.push({x:e.x,y:e.y+0.2,z:e.z,
+      vx:Math.cos(ang)*cp*L.bspd,vy:Math.sin(pitch)*L.bspd,vz:Math.sin(ang)*cp*L.bspd,
+      dmg:L.dmg,life:3,col:L.col,aoe:L.aoe,big:e.stage===3,name:L.name});
+  }
+}
+function updateLshots(dt){
+  for(var i=lshots.length-1;i>=0;i--){
+    var s=lshots[i];
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;
+    s.life-=dt;
+    var dx=P.x-s.x, dz=P.z-s.z;
+    if(dx*dx+dz*dz<0.72&&Math.abs(s.y-(P.footY+0.9))<1.15){
+      hurtPlayer(s.dmg,s.name);
+      burst(s.x,s.y,s.z,s.col,8);
+      lshots.splice(i,1);
+      continue;
+    }
+    var gx=clamp(Math.floor(s.x),0,W-1), gz=clamp(Math.floor(s.z),0,D-1);
+    if(s.life<=0||s.x<0||s.x>W||s.z<0||s.z>D||s.y<0||s.y<=surfaceY(gx,gz)){
+      if(s.aoe>0){
+        burst(s.x,Math.max(0.5,s.y),s.z,s.col,14);
+        var ddx=P.x-s.x, ddz=P.z-s.z;
+        if(ddx*ddx+ddz*ddz<s.aoe*s.aoe&&Math.abs(P.footY-s.y)<2.5)hurtPlayer(Math.max(2,s.dmg-2),s.name);
+      }
+      lshots.splice(i,1);
+    }
+  }
+}
+function updateLegends(dt){
+  if(legendGapT>0){
+    legendGapT-=dt;
+    if(legendGapT<=0){
+      legendGapT=0;
+      spawnLegend(legendGapStage);
+    }
+  }
+  if(legendDone===0&&legendNow<0&&legendGapT<=0&&stats.catches>=10){
+    spawnLegend(0);
+  }
+  for(var i=enemies.length-1;i>=0;i--){
+    var e=enemies[i];
+    if(!e.isLegend)continue;
+    var L=LEGENDS[e.stage];
+    if(e.hurtT>0)e.hurtT-=dt;
+    if(e.hitCd>0)e.hitCd-=dt;
+    var ty=surfaceY(Math.floor(e.x),Math.floor(e.z))+L.hover;
+    e.y+=(ty-e.y)*Math.min(1,2.5*dt);
+    var dx=P.x-e.x, dz=P.z-e.z;
+    var d=Math.sqrt(dx*dx+dz*dz)||0.001;
+    if(e.stage===3){
+      if(e.chargeT>0){
+        e.chargeT-=dt;
+        e.x+=e.cvx*9*dt;e.z+=e.cvz*9*dt;
+        if(d<1.8&&e.hitCd<=0){e.hitCd=1;hurtPlayer(7,'末影龙');e.chargeT=0;}
+      } else {
+        e.chargeCd-=dt;
+        if(e.chargeCd<=0&&d>3&&d<13){
+          e.chargeCd=6+Math.random()*3;
+          e.cvx=dx/d;e.cvz=dz/d;e.chargeT=0.9;
+          msg('末影龙蓄力冲撞！小心！');
+        }
+      }
+    }
+    var want=4.5+e.stage;
+    if(d>want){e.x+=dx/d*L.spd*dt;e.z+=dz/d*L.spd*dt;}
+    else if(d<want-1.2){e.x-=dx/d*L.spd*0.5*dt;e.z-=dz/d*L.spd*0.5*dt;}
+    else {
+      e.flyA+=dt*0.8;
+      e.x+=Math.cos(e.flyA)*L.spd*0.55*dt;
+      e.z+=Math.sin(e.flyA)*L.spd*0.55*dt;
+    }
+    e.x=clamp(e.x,1,W-1);e.z=clamp(e.z,1,D-1);
+    e.atkT-=dt;
+    if(e.atkT<=0&&d<15){
+      e.atkT=L.atkInt*(0.85+Math.random()*0.3);
+      fireLegendShots(e);
+    }
+  }
+  updateLshots(dt);
+}
+/* ================= 扔球抓宝可梦 ================= */
+function throwBallNow(){
+  if(mode!=='world')return;
+  if(st.balls<=0){msg('没有精灵球了！挖宝可矿(+2)或打倒僵尸苦力怕(+1)都有！');return;}
+  var best=null, bd=9.1;
+  for(var i=0;i<wilds.length;i++){
+    var w=wilds[i];
+    var dx=w.x-P.x, dz=w.z-P.z;
+    var d=Math.sqrt(dx*dx+dz*dz);
+    if(d<bd){bd=d;best=w;}
+  }
+  for(var j=0;j<enemies.length;j++){
+    var le=enemies[j];
+    if(!le.isLegend)continue;
+    var lx=le.x-P.x, lz=le.z-P.z;
+    var ld=Math.sqrt(lx*lx+lz*lz);
+    if(ld<bd){bd=ld;best=le;}
+  }
+  if(!best){msg('附近没有野生宝可梦，再走走看！');return;}
+  st.balls--;
+  stats.throws++;
+  shots.push({x:P.x,y:eyeY()-0.2,z:P.z,wild:best,t:0,dur:Math.max(0.3,bd/14)});
+  syncHUD();
+}
+function updateShots(dt){
+  for(var i=shots.length-1;i>=0;i--){
+    var s=shots[i];
+    s.t+=dt/s.dur;
+    if(wilds.indexOf(s.wild)<0&&enemies.indexOf(s.wild)<0){shots.splice(i,1);msg('没砸中！宝可梦跑掉了');continue;}
+    if(s.t>=1){shots.splice(i,1);resolveCatch(s.wild);}
+  }
+}
+function catchChance(w){return 0.25+(1-w.hp/w.maxHp)*0.65;}
+function resolveCatch(w){
+  var chance=catchChance(w);
+  burst(w.x,w.y+0.6,w.z,'#e63946',10);
+  if(Math.random()<chance){
+    stats.catches++;
+    if(w.isLegend){removeEnemy(w);addCaught(w);legendCaptured(w.stage);}
+    else{removeWild(w);addCaught(w);}
+  } else {
+    msg(w.name+' 从球里跳出来了！再扔一次！（现在约'+Math.round(chance*100)+'% 机会）');
+  }
+  syncHUD();
+}
+/* ================= 队伍（右下角精灵球） ================= */
+function addCaught(w){
+  var mon={name:w.name,pix:w.name,type:w.type,hp:w.maxHp,maxHp:w.maxHp,atk:w.atk,sp:w.sp,moves:w.moves};
+  if(w.isLegend)mon.isLegend=true;
+  if(w.isLegend){
+    if(st.ldex.indexOf(w.name)<0){
+      st.ldex.push(w.name);
+      msg('传说收服！'+w.name+' 加入了传说图鉴！（'+st.ldex.length+'/4）');
+    }
+  } else if(st.dex.indexOf(w.name)<0){
+    st.dex.push(w.name);
+    msg('图鉴 +1：'+w.name+'！（'+st.dex.length+'/8）');
+  }
+  if(st.team.length<6){
+    st.team.push(mon);
+    if(actives.length<st.team.length){
+      sendOut(st.team.length-1);
+      msg('抓到了'+w.name+'！已自动派它上场（场上 '+actives.length+'/'+st.team.length+' 只）');
+    } else {
+      msg('抓到了'+w.name+'！右下角点精灵球派它上场！');
+    }
+  } else {
+    var wi=0;
+    for(var i=1;i<st.team.length;i++){if(st.team[i].atk<st.team[wi].atk)wi=i;}
+    var old=st.team[wi];
+    st.team[wi]=mon;
+    if(old.isLegend){if(st.ldex.indexOf(old.name)<0)st.ldex.push(old.name);}
+    else if(st.dex.indexOf(old.name)<0)st.dex.push(old.name);
+    var rk=actives.indexOf(wi);
+    if(rk>=0){actives.splice(rk,1);followers.splice(rk,1);}
+    st.active=actives.length?actives[actives.length-1]:-1;
+    if(actives.length<st.team.length)sendOut(wi);
+    msg('队伍满啦（最多6只）！'+w.name+' 替下了最弱的'+old.name+'，已自动上场！'+old.name+'留在图鉴里');
+  }
+  rebuildTeamBar();
+  syncHUD();
+}
+function sendOut(i){
+  if(i<0||i>=st.team.length)return;
+  var k=actives.indexOf(i);
+  if(k>=0){
+    actives.splice(k,1);
+    followers.splice(k,1);
+    st.active=actives.length?actives[actives.length-1]:-1;
+    msg(st.team[i].name+' 回到精灵球里休息了');
+    rebuildTeamBar();
+    return;
+  }
+  actives.push(i);
+  st.active=i;
+  var mon=st.team[i];
+  var fi=actives.length-1,fAng=P.yaw+Math.PI+(fi-2.5)*0.55,fRad=1.3+(fi%3)*0.7;
+  var fx0=clamp(P.x-Math.cos(fAng)*fRad,0.5,W-0.5),fz0=clamp(P.z-Math.sin(fAng)*fRad,0.5,D-0.5);
+  for(var tr=0;tr<6;tr++){
+    var tooC=false;
+    for(var q0=0;q0<followers.length;q0++){var qdx0=fx0-followers[q0].x,qdz0=fz0-followers[q0].z;if(qdx0*qdx0+qdz0*qdz0<0.64){tooC=true;break;}}
+    if(!tooC)break;
+    fAng+=0.7;
+    fx0=clamp(P.x-Math.cos(fAng)*fRad,0.5,W-0.5);fz0=clamp(P.z-Math.sin(fAng)*fRad,0.5,D-0.5);
+  }
+  followers.push({idx:i,mon:mon,x:fx0,z:fz0,y:P.footY,atkT:0.15+Math.random()*0.3,kills:0,atks:0});
+  msg(mon.name+'，就决定是你了！（场上 '+actives.length+'/6 只）');
+  rebuildTeamBar();
+}
+function pickMove(mon,foe){
+  if(!mon.moves||!mon.moves.length)return null;
+  var best=mon.moves[0], bs=-1;
+  for(var i=0;i<mon.moves.length;i++){
+    var m=mon.moves[i];
+    var s=m.k*typeMul(m.et,foe.type);
+    if(s>bs){bs=s;best=m;}
+  }
+  return best;
+}
+function followerFree(x,y,z){
+  var w=0.25,h=0.9;
+  var x0=Math.floor(x-w),x1=Math.floor(x+w);
+  var y0=Math.floor(y),y1=Math.floor(y+h);
+  var z0=Math.floor(z-w),z1=Math.floor(z+w);
+  for(var x2=x0;x2<=x1;x2++)for(var y2=y0;y2<=y1;y2++)for(var z2=z0;z2<=z1;z2++){
+    var b=get(x2,y2,z2);
+    if(b!==AIR&&b!==WATER)return false;
+  }
+  return true;
+}
+function followerGround(f){
+  var gx=Math.floor(f.x),gz=Math.floor(f.z);
+  for(var y=Math.min(H-1,Math.floor(f.y));y>=0;y--){
+    var b=get(gx,y,gz);
+    if(b!==AIR&&b!==WATER)return y+1;
+  }
+  return 1;
+}
+function moveFollower(f,dx,dz){
+  var gy=followerGround(f);
+  var grounded=f.y<=gy+0.05;
+  var canClimb=grounded||(!grounded&&f.y<=gy+2.05&&(f.vy||0)>=-14);
+  if(dx){
+    var nx=f.x+dx;
+    if(followerFree(nx,f.y,f.z))f.x=nx;
+    else if(canClimb&&followerFree(nx,f.y+1,f.z)){f.x=nx;f.y=Math.floor(f.y)+1;}
+    else if(canClimb&&followerFree(nx,f.y+2,f.z)){f.x=nx;f.y=Math.floor(f.y)+2;}
+  }
+  if(dz){
+    var nz=f.z+dz;
+    if(followerFree(f.x,f.y,nz))f.z=nz;
+    else if(canClimb&&followerFree(f.x,f.y+1,nz)){f.z=nz;f.y=Math.floor(f.y)+1;}
+    else if(canClimb&&followerFree(f.x,f.y+2,nz)){f.z=nz;f.y=Math.floor(f.y)+2;}
+  }
+  f.x=clamp(f.x,0.3,W-0.3);f.z=clamp(f.z,0.3,D-0.3);
+}
+function dropFollower(f,dt){
+  if(P.flying){
+    var ty=clamp(P.footY+0.5,1,H-2.5);
+    var found=followerFree(f.x,ty,f.z);
+    if(!found){for(var k2=1;k2<=4;k2++){if(followerFree(f.x,ty+k2,f.z)){ty+=k2;found=true;break;}}}
+    if(found){
+      f.y+=(ty-f.y)*Math.min(1,6*dt);
+      if(Math.abs(f.y-ty)<0.02)f.y=ty;
+    }
+    f.vy=0;
+    return;
+  }
+  var gy=followerGround(f);
+  if(f.y>gy+0.001){
+    f.vy-=22*dt;
+    f.y+=f.vy*dt;
+    if(f.y<=gy){f.y=gy;f.vy=0;}
+  }else{f.y=gy;f.vy=0;}
+}
+var recallSweepT=0;
+function sepApart(fa,fb){
+  var sdx=fa.x-fb.x,sdz=fa.z-fb.z;
+  var sd2=sdx*sdx+sdz*sdz;
+  if(sd2>=0.64)return;
+  var sd=Math.sqrt(sd2),ux,uz;
+  if(sd>0.001){ux=sdx/sd;uz=sdz/sd;}else{var sa=fa.idx*2.39996+fb.idx*1.7;ux=Math.cos(sa);uz=Math.sin(sa);}
+  for(var t=0;t<4;t++){
+    sdx=fa.x-fb.x;sdz=fa.z-fb.z;sd2=sdx*sdx+sdz*sdz;
+    if(sd2>=0.64)return;
+    sd=Math.sqrt(sd2);
+    if(sd>0.001){ux=sdx/sd;uz=sdz/sd;}
+    var need=0.8-sd+0.02;
+    var moved=false;
+    var cA=[fa,ux,uz],cB=[fb,-ux,-uz];
+    for(var c2=0;c2<2;c2++){
+      var f=c2===0?cA[0]:cB[0],dx2=c2===0?cA[1]:cB[1],dz2=c2===0?cA[2]:cB[2];
+      var amt=need*0.75;
+      var nx=f.x+dx2*amt,nz=f.z+dz2*amt;
+      if(followerFree(nx,f.y,nz)){f.x=nx;f.z=nz;moved=true;continue;}
+      if(f.y<=followerGround(f)+0.05&&followerFree(f.x+dx2*amt,f.y+1,f.z+dz2*amt)){f.x=f.x+dx2*amt;f.z=f.z+dz2*amt;f.y=Math.floor(f.y)+1;moved=true;continue;}
+      nx=f.x-dz2*amt;nz=f.z+dx2*amt;
+      if(followerFree(nx,f.y,nz)){f.x=nx;f.z=nz;moved=true;continue;}
+      nx=f.x+dz2*amt;nz=f.z-dx2*amt;
+      if(followerFree(nx,f.y,nz)){f.x=nx;f.z=nz;moved=true;continue;}
+    }
+    if(!moved)return;
+  }
+}
+function recallFollower(f){
+  for(var a=0;a<8;a++){
+    var ang=P.yaw+Math.PI+(a-3.5)*0.55;
+    var rad=2+(a%3)*0.5;
+    var tx=clamp(P.x-Math.cos(ang)*rad,0.5,W-0.5),tz=clamp(P.z-Math.sin(ang)*rad,0.5,D-0.5);
+    var occ=false;
+    for(var q=0;q<followers.length;q++){var of2=followers[q];if(of2===f)continue;var qdx=tx-of2.x,qdz=tz-of2.z;if(qdx*qdx+qdz*qdz<0.64){occ=true;break;}}
+    if(occ)continue;
+    if(P.flying){
+      var ty2=clamp(P.footY+0.5,1,H-2.5);
+      if(followerFree(tx,ty2,tz)){f.x=tx;f.z=tz;f.y=ty2;f.vy=0;f.target=null;return;}
+    }else{
+      var gy2=-1;
+      for(var y2=Math.min(H-1,Math.floor(P.footY)+2);y2>=0;y2--){
+        var b2=get(Math.floor(tx),y2,Math.floor(tz));
+        if(b2!==AIR&&b2!==WATER){gy2=y2+1;break;}
+      }
+      if(gy2<1)gy2=1;
+      if(followerFree(tx,gy2,tz)){f.x=tx;f.z=tz;f.y=gy2;f.vy=0;f.target=null;return;}
+    }
+  }
+  f.x=clamp(P.x+0.9+(Math.random()-0.5)*1.4,0.5,W-0.5);f.z=clamp(P.z+0.3+(Math.random()-0.5)*1.4,0.5,D-0.5);
+  if(P.flying){f.y=clamp(P.footY+0.5,1,H-2.5);}
+  else{
+    var gy3=1;
+    for(var y3=Math.min(H-1,Math.floor(P.footY)+2);y3>=0;y3--){
+      var b3=get(Math.floor(f.x),y3,Math.floor(f.z));
+      if(b3!==AIR&&b3!==WATER){gy3=y3+1;break;}
+    }
+    f.y=gy3;
+  }
+  f.vy=0;f.target=null;
+}
+function updateFollower(dt){
+  recallSweepT+=dt;
+  var doSweep=recallSweepT>=5;
+  if(doSweep)recallSweepT=0;
+  for(var k=0;k<followers.length;k++){
+    var f=followers[k];
+    if(f.vy==null)f.vy=0;
+    if(f.wt==null){f.wt=Math.random()*1.5;f.wa=null;}
+    var rdx=P.x-f.x,rdz=P.z-f.z;
+    var rpd=Math.sqrt(rdx*rdx+rdz*rdz);
+    if(rpd>24&&doSweep){recallFollower(f);continue;}
+    if(rpd>16){
+      if(f.lastPd!=null&&rpd<f.lastPd-0.01)f.farT=0;
+      else f.farT=(f.farT||0)+dt;
+      if(f.farT>=3){recallFollower(f);continue;}
+    }else f.farT=0;
+    f.lastPd=rpd;
+    if(f.target&&(f.target.hp<=0||enemies.indexOf(f.target)<0))f.target=null;
+    if(f.target){
+      var tdx0=f.target.x-f.x, tdz0=f.target.z-f.z;
+      if(Math.sqrt(tdx0*tdx0+tdz0*tdz0)>3.2)f.target=null;
+    }
+    if(!f.target){
+      var best=null,ubd=3.2;
+      for(var i=0;i<enemies.length;i++){
+        var e=enemies[i];
+        if(e.hp<=0)continue;
+        var ddx=e.x-f.x, ddz=e.z-f.z;
+        var dd=Math.sqrt(ddx*ddx+ddz*ddz);
+        if(dd>3.2)continue;
+        var locked=false;
+        for(var m=0;m<followers.length;m++){
+          if(m!==k&&followers[m].target===e){locked=true;break;}
+        }
+        if(!locked&&dd<ubd){ubd=dd;best=e;}
+      }
+      if(!best){
+        var cands=[];
+        for(var i2=0;i2<enemies.length;i2++){
+          var e2=enemies[i2];
+          if(e2.hp<=0)continue;
+          var dx2=e2.x-f.x, dz2=e2.z-f.z;
+          if(Math.sqrt(dx2*dx2+dz2*dz2)<=3.2)cands.push(e2);
+        }
+        if(cands.length){
+          best=cands[0];
+          for(var c=1;c<cands.length;c++){if(cands[c].hp<best.hp)best=cands[c];}
+        }
+      }
+      f.target=best;
+    }
+    var mdx=0,mdz=0,spd=2.6;
+    if(f.target){
+      var tdx=f.target.x-f.x, tdz=f.target.z-f.z;
+      var td=Math.sqrt(tdx*tdx+tdz*tdz);
+      if(td>1.6&&td>0.001){mdx=tdx/td;mdz=tdz/td;spd=3.0;}
+    }else{
+      var pdx=P.x-f.x, pdz=P.z-f.z;
+      var pd=Math.sqrt(pdx*pdx+pdz*pdz);
+      if(f.ret&&pd<=3.2)f.ret=false;
+      if(pd>8){
+        if(pd>0.01){mdx=pdx/pd;mdz=pdz/pd;spd=4.2;}
+        f.wa=null;f.ret=true;
+      }else if(pd>6||f.ret){
+        if(pd>0.01){mdx=pdx/pd;mdz=pdz/pd;spd=1.5;}
+        f.wa=null;
+      }else{
+        f.wt-=dt;
+        if(f.wt<=0){f.wt=1.2+Math.random()*2.2;f.wa=(Math.random()<0.3)?null:Math.random()*6.283;}
+        if(f.wa!=null){mdx=Math.cos(f.wa);mdz=Math.sin(f.wa);spd=1.1;}
+      }
+    }
+    if(mdx||mdz)moveFollower(f,mdx*spd*dt,mdz*spd*dt);
+    dropFollower(f,dt);
+    f.atkT-=dt;
+    if(f.atkT>0||!f.target)continue;
+    if(f.target.hp<=0||enemies.indexOf(f.target)<0){f.target=null;continue;}
+    var foe=f.target;
+    f.atkT=0.8;
+    f.atks++;
+    var mv=pickMove(f.mon,foe);
+    var dmg=Math.max(1,Math.round((mv?mv.k:0.8)*f.mon.atk*0.55));
+    foe.hp-=dmg;
+    foe.hurtT=0.3;
+    floats.push({x:foe.x,y:foe.y+1.6,z:foe.z,txt:'-'+dmg,col:'#ffe066',life:0.9});
+    burst(foe.x,foe.y+0.9,foe.z,'#ffffff',5);
+    if(foe.hp<=0){
+      if(foe.isLegend){
+        legendDefeated(foe);
+        f.target=null;
+      } else {
+      stats.kills++;
+      f.kills++;
+      removeEnemy(foe);
+      st.balls++;syncHUD();
+      msg(f.mon.name+' 打倒了'+foe.name+'！精灵球 +1');
+       f.target=null;
+      }
+    }
+   }
+  for(var sepPass=0;sepPass<2;sepPass++){
+    for(var p1=0;p1<followers.length;p1++)for(var p2=p1+1;p2<followers.length;p2++)sepApart(followers[p1],followers[p2]);
+  }
+  for(var p3=0;p3<followers.length;p3++){followers[p3].x=clamp(followers[p3].x,0.3,W-0.3);followers[p3].z=clamp(followers[p3].z,0.3,D-0.3);}
+}
+/* ================= HUD / 队伍栏 / 图鉴 ================= */
+function syncHUD(){
+  var hp=document.getElementById('hpBar');if(hp)hp.style.width=Math.max(0,st.hp/st.maxHp*100)+'%';
+  var ht=document.getElementById('hpTxt');if(ht)ht.textContent=st.hp+'/'+st.maxHp;
+  var bp=document.getElementById('ballPill');if(bp)bp.textContent='球 ×'+st.balls;
+  var bt=document.getElementById('btnThrow');if(bt)bt.textContent='扔球 ×'+st.balls;
+  for(var i=0;i<3;i++){var c=document.getElementById('cnt'+i);if(c)c.textContent=st.inv[i];}
+  var bd=document.getElementById('btnDex');if(bd)bd.textContent='图鉴 '+st.dex.length+'/8';
+}
+function rebuildTeamBar(){
+  var bar=document.getElementById('teamBar');
+  if(!bar)return;
+  bar.innerHTML='';
+  for(var i=0;i<st.team.length;i++){
+    (function(idx){
+      var b=document.createElement('button');
+      b.className='tmon'+(actives.indexOf(idx)>=0?' on':'');
+      var c=document.createElement('canvas');
+      c.width=24;c.height=24;
+      var cc=c.getContext('2d');
+      drawPix(cc,'球',0,0,2,{});
+      var s=document.createElement('span');
+      s.textContent=st.team[idx].name;
+      b.appendChild(c);b.appendChild(s);
+      b.addEventListener('pointerdown',function(e){e.preventDefault();sendOut(idx);});
+      bar.appendChild(b);
+    })(i);
+  }
+}
+function toggleDex(force){
+  var ov=document.getElementById('dexOv');
+  if(!ov)return;
+  var hidden=ov.classList.contains('hide');
+  var show=(force==null)?hidden:force;
+  if(show){buildDexGrid();ov.classList.remove('hide');}
+  else ov.classList.add('hide');
+}
+function buildDexGrid(){
+  var g=document.getElementById('dexGrid');
+  if(!g)return;
+  g.innerHTML='';
+  for(var i=0;i<SPECIES.length;i++){
+    var sp=SPECIES[i];
+    var cell=document.createElement('div');cell.className='dexCell';
+    var c=document.createElement('canvas');c.width=48;c.height=48;
+    var cc=c.getContext('2d');
+    var caught=st.dex.indexOf(sp.name)>=0;
+    drawPix(cc,sp.name,0,0,3,{sil:!caught});
+    var s=document.createElement('span');
+    s.textContent=caught?sp.name:'？？？';
+    cell.appendChild(c);cell.appendChild(s);
+    g.appendChild(cell);
+  }
+  if(legendDone>0||legendNow>=0){
+    for(var li=0;li<LEGENDS.length;li++){
+      var L=LEGENDS[li];
+      var lcell=document.createElement('div');lcell.className='dexCell';
+      var lc=document.createElement('canvas');lc.width=48;lc.height=48;
+      var lcc=lc.getContext('2d');
+      var lcaught=st.ldex.indexOf(L.name)>=0;
+      drawPix(lcc,L.pix,0,0,3,{sil:!lcaught});
+      var ls2=document.createElement('span');
+      ls2.textContent=lcaught?L.name:'？？？';
+      lcell.appendChild(lc);lcell.appendChild(ls2);
+      g.appendChild(lcell);
+    }
+  }
+}
+/* ================= 开始 / 主循环 ================= */
+function startGame(){
+  var cover=document.getElementById('cover');
+  if(cover)cover.classList.add('hide');
+  mode='world';
+  for(var i=0;i<3;i++){
+    var a=Math.random()*6.28, dd=5+Math.random()*4;
+    spawnWildAt(clamp(spawnX+Math.cos(a)*dd,1,W-1),clamp(spawnZ+Math.sin(a)*dd,1,D-1));
+  }
+  enemyTimer=8;wildTimer=4;wildAt=0;nextWildGap=2.2;
+  if(st.team.length&&!actives.length)sendOut(0);
+  msg('找找看，草丛里有宝可梦！走近点「扔球」抓它！');
+  syncHUD();
+}
+var lastT=0;
+function step(dt){
+  T+=dt;
+  if(msgT>0){msgT-=dt;if(msgT<=0){var el=document.getElementById('msg');if(el)el.style.opacity='0';}}
+  if(P.invuln>0)P.invuln-=dt;
+  if(mode==='world'){
+    updatePlayer(dt);
+    updateWilds(dt);
+    updateEnemies(dt);
+    updateLegends(dt);
+    updateShots(dt);
+    updateFollower(dt);
+    updateParts(dt);
+  updateFloats(dt);
+  } else {
+    updateParts(dt);
+  }
+}
+function frame(t){
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(frame);
+  var dt=Math.min(0.05,(t-lastT)/1000||0.016);
+  lastT=t;
+  step(dt);
+  render();
+}
+/* ================= 测试钩子 ================= */
+window.__game={
+  step:step, render:render,
+  get mode(){return mode;},
+  P:P, st:st,
+  world:{get:get,set:set,surfaceY:surfaceY,W:W,H:H,D:D},
+  enemies:function(){return enemies;},
+  wilds:function(){return wilds;},
+  follower:function(){return followers.length?followers[0]:null;},
+  followers:function(){return followers;},
+  activeList:function(){return actives.slice();},
+  spawnEnemy:spawnEnemy,
+  spawnWildAt:spawnWildAt,
+  spawnWildNear:spawnWildNear,
+  setYawPitch:function(yaw,pitch){P.yaw=yaw;P.pitch=pitch;},
+  teleport:teleport,
+  buildRoad:function(x0,z0,len){
+    for(var i=0;i<len;i++){
+      var x=clamp(x0+i,1,W-2), z=clamp(z0,1,D-2);
+      var sy=surfaceY(x,z);
+      set(x,sy-1,z,GRASS);
+      for(var y=sy;y<H;y++){if(get(x,y,z)!==AIR)set(x,y,z,AIR);}
+    }
+  },
+  mineCrosshair:mineBlock,
+  crosshair:crosshairAction,
+  placeCrosshair:placeCrosshair,
+  throwBall:throwBallNow,
+  setBalls:function(n){st.balls=n;syncHUD();},
+  setWildHp:function(i,ratio){if(wilds[i])wilds[i].hp=Math.max(1,Math.round(wilds[i].maxHp*ratio));},
+  debugCatch:function(name){
+    var sp=null;
+    for(var i=0;i<SPECIES.length;i++)if(SPECIES[i].name===name)sp=SPECIES[i];
+    if(!sp)return false;
+    addCaught({name:sp.name,type:sp.type,maxHp:sp.hp,hp:sp.hp,atk:sp.atk,sp:sp.sp,moves:MOVES[sp.name]});
+    return true;
+  },
+  sendOut:sendOut,
+  dexText:function(){return st.dex.length+'/8';},
+  pixInfo:pixInfo,
+  stats:function(){return stats;},
+  start:startGame,
+  inv:function(){return st.inv;},
+  legends:function(){return LEGENDS;},
+  legendState:function(){return {now:legendNow,done:legendDone,gapT:legendGapT,gapKind:legendGapKind,gapStage:legendGapStage,ldex:st.ldex.slice()};},
+  lshots:function(){return lshots;},
+  spawnLegend:spawnLegend
+};
+/* ================= 启动 ================= */
+function init(){
+  cv.width=window.innerWidth||800;
+  cv.height=window.innerHeight||480;
+  buildColors();
+  generate();
+  findSpawn();
+  st.team.push(newMon(SPECIES[7]));
+  bindInput();
+  syncHUD();
+  rebuildTeamBar();
+  window.addEventListener('resize',function(){
+    cv.width=window.innerWidth||800;
+    cv.height=window.innerHeight||480;
+  });
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
