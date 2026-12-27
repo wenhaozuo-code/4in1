@@ -66,10 +66,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;
 .btn{border:none;border-radius:16px;padding:12px 30px;font-size:19px;font-weight:800;
   color:#fff;background:#f5a623;box-shadow:0 5px 0 #c8841a;cursor:pointer;font-family:inherit}
 #dexGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:14px}
+#caughtGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:14px;max-height:34vh;overflow-y:auto}
 .dexCell{background:#f4ecd8;border-radius:12px;padding:7px 4px;display:flex;
   flex-direction:column;align-items:center;gap:3px}
 .dexCell canvas{width:48px;height:48px;image-rendering:pixelated}
 .dexCell span{font-size:11px;font-weight:800;color:#5a4020}
+#portalGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.preg{border:none;border-radius:12px;padding:11px 6px;font-size:14px;font-weight:800;color:#4a3418;
+  background:#f4ecd8;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px}
+.preg:active{background:#ffe9b8}
+.pdot{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
 
 @media (max-width:640px){
   .pill{font-size:12px;padding:5px 8px}
@@ -85,6 +91,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;
   .tmon{min-width:48px;min-height:52px;padding:6px 9px 5px}
   .tmon canvas{width:30px;height:30px}
   .tmon span{font-size:11px}
+  #portalGrid{grid-template-columns:repeat(3,1fr);gap:6px}
+  .preg{font-size:12px;padding:9px 4px}
 }
 </style>
 </head>
@@ -113,19 +121,37 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0e1a;
   <button class="slot sel" id="slot0"><span class="sw" style="background:#6ebe50"></span>草 <b id="cnt0">0</b></button>
   <button class="slot" id="slot1"><span class="sw" style="background:#886444"></span>土 <b id="cnt1">0</b></button>
   <button class="slot" id="slot2"><span class="sw" style="background:#848488"></span>石 <b id="cnt2">0</b></button>
+  <button class="slot" id="slot3"><span class="sw" style="background:#2a2040"></span>钥 <b id="cnt3">0</b></button>
 </div>
 <div id="teamBar"></div>
 <div id="dexOv" class="ov hide">
   <div class="card">
     <h2>宝可梦图鉴</h2>
     <div id="dexGrid"></div>
+    <h2 style="font-size:20px;margin:6px 0 8px">收服记录（全部抓到过的宝可梦）</h2>
+    <div id="caughtGrid"></div>
     <button class="btn" id="dexClose">关闭</button>
+  </div>
+</div>
+<div id="portalOv" class="ov hide">
+  <div class="card">
+    <h2>传送门</h2>
+    <p id="portalTxt" style="text-align:center">黑曜石够 10 块啦！选一个地方，再走进传送门就能到！</p>
+    <div id="portalGrid"></div>
+    <button class="btn" id="portalClose">先不去</button>
+  </div>
+</div>
+<div id="endOv" class="ov hide">
+  <div class="card">
+    <h2 id="endTitle">游戏结束</h2>
+    <p id="endTxt" style="text-align:center"></p>
+    <button class="btn" id="btnRestart">重新开始</button>
   </div>
 </div>
 <div id="cover" class="ov">
   <div class="card">
     <h2>宝可梦方块世界</h2>
-    <p id="startTxt">在方块世界里走走挖挖，草丛里会冒出野生的宝可梦！走近它点「扔球」（或按 E），球砸中就有机会抓住；先打它几下、血越少越容易抓住。抓到的宝可梦会变成右下角的精灵球，点一下就派它上场，最多能同时派 6 只一起打，再点一下就收回；派上场的精灵球会亮橙色框。<br>小心僵尸和苦力怕：僵尸会走近打人，苦力怕靠近会闪白然后爆炸！<br><br>小心脚下：世界有 96×48×96 那么大，垂直往下能挖几十格到底部的基岩！<br><br>手机：左下摇杆走路，划屏幕看四周，点一下挖方块；左边有「飞」「跳」按钮，连点两下「跳」起飞，飞行时点「跳」上升、「降」下降，点「飞」收起翅膀。<br>电脑：WASD 或方向键走路，空格跳、连按两下空格飞行（飞行时空格上升、Shift 下降、F 也能切飞行），鼠标点方块=挖，E 扔球，1/2/3 选方块。</p>
+    <p id="startTxt">在方块世界里走走挖挖，草丛里会冒出野生的宝可梦！走近它点「扔球」（或按 E），球砸中就有机会抓住；先打它几下、血越少越容易抓住。抓到的宝可梦会变成右下角的精灵球，点一下就派它上场，最多能同时派 6 只一起打，再点一下就收回；派上场的精灵球会亮橙色框。<br>小心僵尸和苦力怕：僵尸会走近打人，苦力怕靠近会闪白然后爆炸！<br><br>小心脚下：世界有 96×48×96 那么大，垂直往下能挖几十格到底部的基岩！<br>地下深处藏着黑黑的黑曜石（钥匙）！挖够 10 块，用它搭一个立着的门框（最底下可以不搭），走进门框就能选 20 个地方传送：18 种属性地区+下界+末地。每个地区都住着那种属性的宝可梦，还有一只更强的代表宝可梦等着收服！有的地区里还住着颜色跟地区配套的僵尸怪，会追你打你，打倒它精灵球+1！<br><br>手机：左下摇杆走路，划屏幕看四周，点一下挖方块；左边有「飞」「跳」按钮，连点两下「跳」起飞，飞行时点「跳」上升、「降」下降，点「飞」收起翅膀。<br>电脑：WASD 或方向键走路，空格跳、连按两下空格飞行（飞行时空格上升、Shift 下降、F 也能切飞行），鼠标点方块=挖，E 扔球，1/2/3 选方块。</p>
     <button class="btn" id="btnStart">开始探索</button>
   </div>
 </div>
@@ -407,6 +433,1320 @@ var PIX = {
     '.wwwwwwwwww.',
     '..wwwwwwww..',
     '...wwwwww...'
+  ],
+  '海豹球': [
+    '................',
+    '.....bbbbbb.....',
+    '...bbbbbbbbbb...',
+    '..bbbbbbbbbbbb..',
+    '.bbbbbbbbbbbbbb.',
+    '.bbbkbbbbbbkbbb.',
+    '.bbbkbbbbbbkbbb.',
+    '.bbbbbbwwbbbbbb.',
+    '.bbbccccccccbbb.',
+    '..bbbccccccbbb..',
+    '..bbbbccccbbbb..',
+    '...bbbbbbbbbb...',
+    '....bbbbbbbb....',
+    '..bb.bbbbbb.bb..',
+    '................',
+    '................'
+  ],
+  '冰鼠': [
+    '................',
+    '..jj......jj....',
+    '..jjj....jjj....',
+    '..jjjjjjjjjj....',
+    '..jjkjjjjkjj....',
+    '..jjjjjjjjjj....',
+    '...jjjiiijjj....',
+    '..jjjjiiiijjj...',
+    '..jjjjjjjjjjjj..',
+    '..jjjjjjjjjjjj..',
+    '...jjjjjjjjjj...',
+    '....jj....jj....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '猴怪': [
+    '................',
+    '................',
+    '...nnnn..nnnn...',
+    '..nnnnnnnnnnnn..',
+    '..nnccccccccnn..',
+    '..nccckcckcccn..',
+    '..ncccRRcccnn...',
+    '...nnnnnnnnnn...',
+    '..nnnnnnnnnnnn..',
+    '..nnnnnnnnnnnn..',
+    '...nnnnnnnnnn...',
+    '....nn....nn....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '腕力': [
+    '................',
+    '................',
+    '.....jjjjj......',
+    '.....jkjkj......',
+    '.....jjjjj......',
+    '..jjjjjjjjjjj...',
+    '.jjjjjjjjjjjjj..',
+    '.jjjjjjjjjjjjj..',
+    '..jjjjjjjjjjj...',
+    '...jjjjjjjjj....',
+    '....jj...jj.....',
+    '....jj...jj.....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '超音蝠': [
+    '................',
+    '..u.........u...',
+    '..uu.......uu...',
+    '..uuu.....uuu...',
+    '...uuuuuuuuu....',
+    '..uuuuuuuuuuu...',
+    '.uuuuuuuuuuuuu..',
+    'uuuuuurrrruuuuuu',
+    'uuuuuuwuuwuuuuu.',
+    '.uuuuuuuuuuuuu..',
+    '..uu.....uu.....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '瓦斯弹': [
+    '................',
+    '....mmmmmm......',
+    '..mmmmmmmmmm....',
+    '.mmmmmmmmmmmm...',
+    '.mmwwkwwkwwmm...',
+    '.mmwwwwwwwwmm...',
+    '.mmmwwkkwwmmm...',
+    '.mmmmwwwwmmmm...',
+    '..mmmmmmmmmm....',
+    '..mmmmmmmmmm....',
+    '...mmmmmmmm.....',
+    '.mmm..mmmm..mmm.',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '穿山鼠': [
+    '................',
+    '...aaaaaaa......',
+    '...aakaaaka.....',
+    '...aaaaaaa......',
+    '..aaaaaaaaaa....',
+    '..aaccccccaa....',
+    '..aaccccccaa....',
+    '...aaccccaa.....',
+    '...aaaaaaaa.....',
+    '....aa..aa......',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '地鼠': [
+    '................',
+    '................',
+    '...nnnnnnnn.....',
+    '..nnnnnnnnnn....',
+    '..nnttttttnn....',
+    '..ntkttktnnn....',
+    '..nnttttttnn....',
+    '..nnnnnnnnnn....',
+    '...nnnnnnnn.....',
+    '....nn..nn......',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '素利普': [
+    '................',
+    '.....mmm........',
+    '....mmmm........',
+    '...ccccccc......',
+    '...ckcccckc.....',
+    '...ccccccc......',
+    '..ccccccccc.....',
+    '..ccmmmmmcc.....',
+    '..ccccccccc.....',
+    '...ccccccc......',
+    '....cc.cc.......',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '果然翁': [
+    '................',
+    '...BBBBBBBB.....',
+    '..BBBBBBBBBBBB..',
+    '..BBwwwwwwwwBB..',
+    '..BBwwwwwwwwBB..',
+    '..BBwkwwwwkwBB..',
+    '..BBwwrrrrwwBB..',
+    '..BBwwrrrrwwBB..',
+    '..BBwwwwwwwwBB..',
+    '..BBBBBBBBBBBB..',
+    '...BBBBBBBB.....',
+    '....BB....BB....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '小拳石': [
+    '................',
+    '................',
+    '....jjjjjj......',
+    '..jjjjjjjjjj....',
+    '..jjkjjjjkjj....',
+    '..jjjjjjjjjj....',
+    '.jjjjjjjjjjjjj..',
+    '.jjjjjkkjjjjjj..',
+    '..jjjjjjjjjj....',
+    '...jjjjjjjj.....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '朝北鼻': [
+    '................',
+    '....jjjjjj......',
+    '..jjjjjjjjjj....',
+    '..kkwkkkkwkk....',
+    '..jjjjjjjjjj....',
+    '..jjjjaaaajj....',
+    '..jjjjaaaajj....',
+    '..jjjjjjjjjj....',
+    '...jjjjjjjj.....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '鬼斯': [
+    '................',
+    '.....uuuu.......',
+    '...uuuuuuuu.....',
+    '..uuuuuuuuuu....',
+    '..uuwuuuuwuu....',
+    '..uuruuuuruu....',
+    '..uuwkwwkwuu....',
+    '..uuuuuuuuuu....',
+    '...uuu.uuu......',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '飘浮气球': [
+    '................',
+    '....MMMMMM......',
+    '..MMMMMMMMMM....',
+    '..MMMMMMMMMM....',
+    '..MMwwMMwwMM....',
+    '..MMwkMMkwMM....',
+    '..MMMMrrMMMM....',
+    '...MMMMMMMM.....',
+    '....MMMM........',
+    '.......n........',
+    '.......n........',
+    '......nn........',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '迷你龙': [
+    '................',
+    '......bbb.......',
+    '.....bbbbb......',
+    '.....bkbkb......',
+    '.....bbbbb......',
+    '....bbbccbb.....',
+    '....bbcccbb.....',
+    '.....bcccb......',
+    '....bcccb.......',
+    '....bcccb.......',
+    '...bccbb........',
+    '...bbcbb........',
+    '..bbb...........',
+    '...bb...........',
+    '................',
+    '................'
+  ],
+  '圆陆鲨': [
+    '................',
+    '.....bb..bb.....',
+    '...bbbbbbbbbb...',
+    '..bbbbbbbbbbbb..',
+    '..bbkbbbbbbkbb..',
+    '..bbbbbbbbbbbb..',
+    '..brrrrrrrrrbb..',
+    '..bwwwwwwwwwbb..',
+    '..bbbbbbbbbbbb..',
+    '...bbbbbbbbbb...',
+    '....bb....bb....',
+    '....bb....bb....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '土狼犬': [
+    '................',
+    '..jj......jj....',
+    '..jjj....jjj....',
+    '..jjjjjjjjjj....',
+    '..jjrjjjjrjj....',
+    '..jjjjwwjjkk....',
+    '...jjjjjjjj.....',
+    '..kkjjjjjjkk....',
+    '.kjjjjjjjjk.....',
+    '...jjjjjjjj.....',
+    '...jj.jj.jj.....',
+    '...jj.jj.jj.....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '索罗亚': [
+    '................',
+    '..kk.....kk.....',
+    '..kkk...kkk.....',
+    '..kkkkkkkkkk....',
+    '..kkggkkggkk....',
+    '..kkkkkkkkkk....',
+    '...kkkkkkkk.....',
+    '...kkkrrkkk.....',
+    '...kkkkkkkk.....',
+    '...kk.kk.kk.....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '小磁怪': [
+    '................',
+    '................',
+    '....jjjjjj......',
+    '..jjjjjjjjjj....',
+    '.jjjjrjjjrjjj...',
+    '.jjjjjjjjjjjjj..',
+    'qqjjjjjjjjjjjjqq',
+    'qqjjjjjjjjjjjjqq',
+    '.jjjjjjjjjjjjj..',
+    '..jjjjjjjjjj....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '可可多拉': [
+    '................',
+    '...jjjjjj.......',
+    '..jjjjjjjjjj....',
+    '..jjrjjjjrjj....',
+    '..jjjjjjjjjj....',
+    '..jjkkkkkkjj....',
+    '...jjjjjjjj.....',
+    '..jjjjjjjjjj....',
+    '..jjqjjjjqjj....',
+    '...jjjjjjjj.....',
+    '....jj....jj....',
+    '....jj....jj....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '皮皮': [
+    '................',
+    '.....pp.........',
+    '....pppppp......',
+    '...pppppppp.....',
+    '...ppkppkpp.....',
+    '...pppppppp.....',
+    '..pppppppppp....',
+    '..pPppppppPp....',
+    '..pppppppppp....',
+    '...pppppppp.....',
+    '....pp....pp....',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '大嘴娃': [
+    '................',
+    '...ww....ww.....',
+    '..ww.kkkk.ww....',
+    '..wwkkrrkkww....',
+    '..wwkkrrkkww....',
+    '..ww.kkkk.ww....',
+    '...wwkkkkww.....',
+    '....ww..ww......',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '卡比兽': [
+    '................',
+    '.....kkkkkk.....',
+    '....kkkkkkkk....',
+    '...kkkkkkkkkk...',
+    '...kwkkkkkkwk...',
+    '...kkkkkkkkkk...',
+    '..kkkcccccckkk..',
+    '..kkcccccccckk..',
+    '..kkcccccccckk..',
+    '..kkcccccccckk..',
+    '..kkkcccccckkk..',
+    '...kkkkkkkkkk...',
+    '....kkkkkkkk....',
+    '...kk......kk...',
+    '...kk......kk...',
+    '................'
+  ],
+  '喷火龙': [
+    '................',
+    '....oo..oo......',
+    '...oooooooo.....',
+    '...okooooko.....',
+    '....oorroo......',
+    '..zzz.oooo.zzz..',
+    '..zzoccccccozz..',
+    '..zzoccccccozz..',
+    '...ooccccccoo...',
+    '....ooccccoo....',
+    '....oooooooo....',
+    '...oo..oo.......',
+    '.....oo....FFF..',
+    '.....oo....rFF..',
+    '................',
+    '................'
+  ],
+  '暴鲤龙': [
+    '................',
+    '....bbbbbb......',
+    '...bbbbbbbb.....',
+    '..brbbbbrb......',
+    '..bbbbbbbb......',
+    '.bbwwwwwwb......',
+    '.brrrrrrbb......',
+    '.bbwwwwwwb......',
+    '..bbbbbbbb......',
+    '...BBBBBB.......',
+    '..BB.BBBB.......',
+    '.BB..BBBB.......',
+    '..BBBB...BBB....',
+    '...BBBB....BB...',
+    '....BBB......B..',
+    '................'
+  ],
+  '妙蛙花': [
+    '................',
+    '...pp.PPPP.pp...',
+    '..pppPPppp......',
+    '...eeeeeeee.....',
+    '..eeekeekeee....',
+    '..eeeeeeeeee....',
+    '..eeeeeeeeee....',
+    '.eePPPPPPee.....',
+    '..eeeeeeeeee....',
+    '..eeeeeeeeee....',
+    '..ee..ee..ee....',
+    '..ee..ee..ee....',
+    '..EE..EE..EE....',
+    '................',
+    '................',
+    '................'
+  ],
+  '雷丘': [
+    '................',
+    '..kk......kk....',
+    '..oo......oo....',
+    '..ooo....ooo....',
+    '..oooooooooo....',
+    '..okooooooko....',
+    '...ookkkkoo.....',
+    '..oooooooooo....',
+    '..ooccccccoo....',
+    '..ooccccccoo....',
+    '..oooooooo..ff..',
+    '..oo..oo..fffff.',
+    '....oo.fffffff..',
+    '.....ffffff.....',
+    '......ffff......',
+    '................'
+  ],
+  '拉普拉斯': [
+    '................',
+    '......ii........',
+    '.....bbbb.......',
+    '....bkbb........',
+    '....bbbb........',
+    '..jjjjbbbb......',
+    '.jjjjjjbbcccc...',
+    '.jjjjjjbcccccc..',
+    '..jjjjbbcccc....',
+    '...bb.bbbb......',
+    '..bb..bbbb......',
+    '..bb..bbbb......',
+    '...BB...BBB.....',
+    '................',
+    '................',
+    '................'
+  ],
+  '怪力': [
+    '................',
+    '.....jjjj.......',
+    '.....jjkkjj.....',
+    '....jjjjjj......',
+    '.jj.jjjjjj.jj...',
+    '....jjjjjj......',
+    '....jjjjjj......',
+    '.jjj..jjjj.jjj..',
+    '....jjjjjj......',
+    '....jjjjjj......',
+    '....jj..jj......',
+    '....jj..jj......',
+    '...kk....kk.....',
+    '................',
+    '................',
+    '................'
+  ],
+  '独角犀牛': [
+    '................',
+    '......jjjj......',
+    '..wwjjjjjj......',
+    '..jjkjjjjj......',
+    '..jjjjjjjj......',
+    '..jjkkkkjj......',
+    '..jjjjjjjj......',
+    '..jjjjjjjj......',
+    '..jj..jj..jj....',
+    '..jj..jj..jj....',
+    '..jj..jj..jj....',
+    '..jj..jj..jj....',
+    '.kk...kk...kk...',
+    '................',
+    '................',
+    '................'
+  ],
+  '比雕': [
+    '................',
+    '....nnnf........',
+    '...nnnnnn.......',
+    '...nnknnn.......',
+    '...nncccff......',
+    '..nnnccccnnn....',
+    '.nnnnccccnnnn...',
+    '.nnnnnnnnnnnn...',
+    '.nnnnnnnnnnnn...',
+    '..nnnnnnnnnn....',
+    '...nnnnnnnn.....',
+    '....nnnnnn......',
+    '.....nn..nn.....',
+    '.....ff..ff.....',
+    '................',
+    '................'
+  ],
+  '胡地': [
+    '................',
+    '....NNNNNN......',
+    '...tttttttt.....',
+    '...ttkttktt.....',
+    '...tttttttt.....',
+    '....ttkktt......',
+    '...tttttttt.....',
+    '...tttttttt.....',
+    '..tttttttttt....',
+    '..tttttttttt....',
+    '..tt..tt..tt....',
+    '..tt..tt..tt....',
+    '..NN..NN..NN....',
+    '................',
+    '................',
+    '................'
+  ],
+  '巴大蝶': [
+    '................',
+    '...k..........k.',
+    '..k..........k..',
+    '.wwwwwkkkkwwwww.',
+    '.wwwwwkrrkwwwww.',
+    '.wwwwwkkkkwwwww.',
+    '...wwwkkkkwww...',
+    '....wwkkkkww....',
+    '......kkkk......',
+    '......kkkk......',
+    '....wwkkkkww....',
+    '.....kk..kk.....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '班吉拉': [
+    '................',
+    '...xx..xx..xx...',
+    '..jjjjjjjjjj....',
+    '..jjrrjjjjrrjj..',
+    '..jjjjjjjjjj....',
+    '..jjkjjjjkjj....',
+    '..jjjjjjjjjj....',
+    '.xxjjxxjjjjxxjj.',
+    '.xxjjjjjjjjxx...',
+    '..jjjjjjjjjj....',
+    '..jj..jj..jj....',
+    '..jj..jj..jj....',
+    '.xx...xx...xx...',
+    '................',
+    '................',
+    '................'
+  ],
+  '耿鬼': [
+    '................',
+    '..uu..uu........',
+    '..uuu..uuu......',
+    '.uuuuuuuuuuuu...',
+    '.uurruuuurruu...',
+    '.uuuuuuuuuuuu...',
+    '..uwkkkkkwku....',
+    '..uuuuuuuuuu....',
+    '..uuuuuuuuuu....',
+    '..uuu.uuu.uuu...',
+    '..uuu..uuu..uuu.',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '暴飞龙': [
+    '................',
+    '...bbb..bb......',
+    '..bbbbbb........',
+    '..bkbbbkb.......',
+    '...bbbb.........',
+    '..qqqbbbbqqq....',
+    '.qqqbbbbbbqqq...',
+    '.qqqbccccbqqq...',
+    '..qqbbbbbbqq....',
+    '...bbccccbb.....',
+    '...bbbbbbbb.....',
+    '...bb..bb..bb...',
+    '...bb..bb..bb...',
+    '....BB....BB....',
+    '................',
+    '................'
+  ],
+  '月亮伊布': [
+    '................',
+    '...kk....kk.....',
+    '..kkkk..kkkk....',
+    '..kkkkkkkk......',
+    '..kkrrkkkkrrkk..',
+    '..kkkkkkkk......',
+    '...kykkkkkyk....',
+    '..kkkkkkkk......',
+    '..kkyykkkkyykk..',
+    '..kkkkkkkk......',
+    '...kkkkkkkk.....',
+    '..kkkkkkkk......',
+    '..kk..kk..kk....',
+    '..kk..kk..kk....',
+    '...yy....yy.....',
+    '................'
+  ],
+  '巨金怪': [
+    '................',
+    '....jjjjjj......',
+    '...jjjjjjjj.....',
+    '..jjjjjjjjjj....',
+    '.jjj.jjjjjj.jjj.',
+    '....jqqqqj......',
+    '.jjj.jjjjjj.jjj.',
+    '....jjjjjj......',
+    '....jj..jj......',
+    '....jj..jj......',
+    '...jj....jj.....',
+    '...jj....jj.....',
+    '..kk......kk....',
+    '................',
+    '................',
+    '................'
+  ],
+  '仙子伊布': [
+    '................',
+    '..pp........ww..',
+    '...pp......ww...',
+    '...wwwwwwww.....',
+    '...wwbwwbww.....',
+    '...wwwwwwww.....',
+    '..pppppppppp....',
+    '..ppwwwwwwpp....',
+    '..pppppppppp....',
+    '..pp..pp..pp....',
+    '..pp..pp..pp....',
+    '..ww..ww..ww....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '水晶灯': [
+    '................',
+    '....rr..FF......',
+    '...FF.rrr.FF....',
+    '....kkkkkk......',
+    '...kkkkkkkk.....',
+    '...kkrkkrkk.....',
+    '...kkkkkkkk.....',
+    '..kkk.kkkk.kkk..',
+    '...kkkkkkkk.....',
+    '...kkkkkkkk.....',
+    '....kkkkkk......',
+    '....kk..kk......',
+    '....kk....kk....',
+    '......F..F......',
+    '................',
+    '................'
+  ],
+  '三头龙': [
+    '................',
+    '.bb..bbb..bb....',
+    '.bbb.bbbb.bbb...',
+    '.bbb.bbbb.bbb...',
+    '.bkb.bkb.bkb....',
+    '..bb..bbbb..bb..',
+    '....bbbbbb......',
+    '..BB.bbbbbb.BB..',
+    '..bbbbbbbbbb....',
+    '..bbbbbbbbbb....',
+    '..bbb.bb.bbb....',
+    '..bbb.bb.bbb....',
+    '...BB...BB......',
+    '................',
+    '................',
+    '................'
+  ],
+  '六尾': [
+    '................',
+    '....oo...oo.....',
+    '...oooooooo.....',
+    '...ookookoo.....',
+    '...ooowooo......',
+    '...oooooooo.....',
+    '..oo.oooo.oo....',
+    '..oo.oooo.ww....',
+    '..oo.oooo.ww....',
+    '..oo.oooo.ww....',
+    '...oo..oo..ww...',
+    '...oo...oo..ww..',
+    '...oo....oo...ww',
+    '...oooooooo.....',
+    '...kk....kk.....',
+    '................'
+  ],
+  '小火马': [
+    '................',
+    '.....FFyy.......',
+    '....FFFyyy......',
+    '...rrrryy.......',
+    '...rrkrr........',
+    '...rrrrrrrr.....',
+    '..FFrrrrrr......',
+    '..rrrrrrrrrr....',
+    '..rrrrrrrrrr....',
+    '..rrrrrrrrrr....',
+    '..rr..rr..rr....',
+    '..rr..rr..rr....',
+    '..rr..rr..rr....',
+    '..kk..kk..kk....',
+    '................',
+    '................'
+  ],
+  '鲤鱼王': [
+    '................',
+    '....rrrrrr......',
+    '..rrrrkrrr......',
+    '.rrwwwwwwrr.....',
+    '.wrrrrrrrrrr....',
+    '..rrrrrrrrrr....',
+    '..rrrrrrrrrr....',
+    '...rrrrrrrr.....',
+    '....rrrrrr......',
+    '.....rrrr.......',
+    '...rr..rrr......',
+    '..rr..rrr.......',
+    '..rr.rrr........',
+    '...rr...rr......',
+    '................',
+    '................'
+  ],
+  '可达鸭': [
+    '................',
+    '....yyyyyy......',
+    '...yyyyyyyy.....',
+    '...yykyykyy.....',
+    '..ccccccccyy....',
+    '..cccccccccc....',
+    '...yyyyyyyy.....',
+    '..yyyyyyyyyy....',
+    '..yyyyyyyyyy....',
+    '..yy.yyyyy.yy...',
+    '..yyyyyyyyyy....',
+    '...yyyyyyyy.....',
+    '...ooo..ooo.....',
+    '................',
+    '................',
+    '................'
+  ],
+  '走路草': [
+    '................',
+    '...gg..gg..gg...',
+    '.....gg..gg.....',
+    '...bbbbbbbb.....',
+    '...bbkbbkbb.....',
+    '...bbbbbbbb.....',
+    '....bbbbbb......',
+    '...bbbbbbbb.....',
+    '...bbbbbbbb.....',
+    '...bb..bb..bb...',
+    '...bb..bb..bb...',
+    '...kk..kk..kk...',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '霹雳电球': [
+    '................',
+    '....rrrrrr......',
+    '...rrrrrrrr.....',
+    '..rrrrrrrrrr....',
+    '..rrkkrrkkrr....',
+    '..rrrrrrrrrr....',
+    '..wwwwwwwwww....',
+    '..wwwwwwwwww....',
+    '..wwwwwwwwww....',
+    '...wwwwwwww.....',
+    '...wwwwwwww.....',
+    '....wwwwww......',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '烈雀': [
+    '................',
+    '.....nnn........',
+    '....nnkk........',
+    '...nnknn........',
+    '...nnnnnnnn.....',
+    '..nnnkkkknnn....',
+    '.nnnnkkkkkknnnn.',
+    '..nnnkkkknnn....',
+    '...nnnnnn.......',
+    '....nnnn........',
+    '....ff..ff......',
+    '....kk..kk......',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '毛球': [
+    '................',
+    '....uu....uu....',
+    '...uuuuuuuu.....',
+    '..ggguuggg......',
+    '...uuuuuuuu.....',
+    '..uuuuuuuuuu....',
+    '.ggguuuuuuggg...',
+    '.ggguuuuuuggg...',
+    '..uuuuuuuuuu....',
+    '..uuuuuuuuuu....',
+    '...uuuuuuuu.....',
+    '..gg..gg..gg....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  '蛋蛋': [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..ppp..ppp..ppp.',
+    '..pkp..pkp..pkp.',
+    '..ppp..ppp..ppp.',
+    '..ppp..ppp..ppp.',
+    '..PPP..PPP..PPP.',
+    '................'
+  ],
+  '灯火灵': [
+    '................',
+    '......yy........',
+    '.....FFyy.......',
+    '.....FFFF.......',
+    '......yy........',
+    '.....kkkkkk.....',
+    '.....kwkkwk.....',
+    '.....kkkkkk.....',
+    '....kkkkkkkk....',
+    '....kkkkkkkk....',
+    '....kk..kk......',
+    '....kkkkkkkk....',
+    '.....kkkkkk.....',
+    '................',
+    '................',
+    '................'
+  ],
+  '多龙': [
+    '................',
+    '...xx..xx..xx...',
+    '...xxxxxxxx.....',
+    '...xxrxxrxx.....',
+    '...xxxxxxxx.....',
+    '..kkxxxxxxkk....',
+    '.kkkxxxxxxkkk...',
+    '..kkxxxxxxkk....',
+    '...xxxxxxxx.....',
+    '...xxxxxxxx.....',
+    '...xx..xx..xx...',
+    '...xx..xx..xx...',
+    '...kk..kk..kk...',
+    '................',
+    '................',
+    '................'
+  ],
+  '双弹瓦斯': [
+    '................',
+    '..uuu..uuu......',
+    '.uuuu..uuuu.....',
+    '.uuku..uuku.....',
+    '.uuuu..uuuu.....',
+    '..uuu..uuu......',
+    '...uu..uu.......',
+    '.gguugguugg.....',
+    '..uuuu..uuuu....',
+    '...uu....uu.....',
+    '..uuuu..uuuu....',
+    '.uuuuu..uuuuu...',
+    '..uuu....uuu....',
+    '................',
+    '................',
+    '................'
+  ],
+  '原野僵尸': [
+    '................',
+    '...TTTTTTTTTT...',
+    '...TttttttttT...',
+    '...TttttttttT...',
+    '...TtkkttkktT...',
+    '...TttttttttT...',
+    '...TttkkkkttT...',
+    '...TttttttttT...',
+    '....nnnnnnnn....',
+    '.ttnnnnnnnnnntt.',
+    '.ttnnnnnnnnnntt.',
+    '..nnnnnnnnnnnn..',
+    '..nnnnnnnnnnnn..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '烈焰僵尸': [
+    '................',
+    '...RRRRRRRRRR...',
+    '...RooooooooR...',
+    '...RooooooooR...',
+    '...RoyyooyyoR...',
+    '...RooooooooR...',
+    '...RooyyyyooR...',
+    '...RooooooooR...',
+    '....FFFFFFFF....',
+    '.ooFFFFFFFFFFoo.',
+    '.ooFFFFFFFFFFoo.',
+    '..FFFFFFFFFFFF..',
+    '..FFFFFFFFFFFF..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '流水僵尸': [
+    '................',
+    '...BBBBBBBBBB...',
+    '...BbbbbbbbbB...',
+    '...BbbbbbbbbB...',
+    '...BbkkbbkkbB...',
+    '...BbbbbbbbbB...',
+    '...BbbkkkkbbB...',
+    '...BbbbbbbbbB...',
+    '....qqqqqqqq....',
+    '.bbqqqqqqqqqqbb.',
+    '.bbqqqqqqqqqqbb.',
+    '..qqqqqqqqqqqq..',
+    '..qqqqqqqqqqqq..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..'
+  ],
+  '草原僵尸': [
+    '................',
+    '...GGGGGGGGGG...',
+    '...GeeeeeeeeG...',
+    '...GeeeeeeeeG...',
+    '...GekkeekkeG...',
+    '...GeeeeeeeeG...',
+    '...GeekkkkeeG...',
+    '...GeeeeeeeeG...',
+    '....xxxxxxxx....',
+    '.eexxxxxxxxxxee.',
+    '.eexxxxxxxxxxee.',
+    '..xxxxxxxxxxxx..',
+    '..xxxxxxxxxxxx..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '闪电僵尸': [
+    '................',
+    '...YYYYYYYYYY...',
+    '...YyyyyyyyyY...',
+    '...YyyyyyyyyY...',
+    '...YykkyykkyY...',
+    '...YyyyyyyyyY...',
+    '...YyykkkkyyY...',
+    '...YyyyyyyyyY...',
+    '....ffffffff....',
+    '.yyffffffffffyy.',
+    '.yyffffffffffyy.',
+    '..ffffffffffff..',
+    '..ffffffffffff..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '寒冰僵尸': [
+    '................',
+    '...qqqqqqqqqq...',
+    '...qiiiiiiiiq...',
+    '...qiiiiiiiiq...',
+    '...qikkiikkiq...',
+    '...qiiiiiiiiq...',
+    '...qiikkkkiiq...',
+    '...qiiiiiiiiq...',
+    '....bbbbbbbb....',
+    '.iibbbbbbbbbbii.',
+    '.iibbbbbbbbbbii.',
+    '..bbbbbbbbbbbb..',
+    '..bbbbbbbbbbbb..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..',
+    '..BBBB....BBBB..'
+  ],
+  '格斗僵尸': [
+    '................',
+    '...RRRRRRRRRR...',
+    '...RrrrrrrrrR...',
+    '...RrrrrrrrrR...',
+    '...RrkkrrkkrR...',
+    '...RrrrrrrrrR...',
+    '...RrrkkkkrrR...',
+    '...RrrrrrrrrR...',
+    '....rrrrrrrr....',
+    '.rrrrrrrrrrrrrr.',
+    '.rrrrrrrrrrrrrr.',
+    '..rrrrrrrrrrrr..',
+    '..rrrrrrrrrrrr..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '毒液僵尸': [
+    '................',
+    '...uuuuuuuuuu...',
+    '...ummmmmmmmu...',
+    '...ummmmmmmmu...',
+    '...umkkmmkkmu...',
+    '...ummmmmmmmu...',
+    '...ummkkkkmmu...',
+    '...ummmmmmmmu...',
+    '....MMMMMMMM....',
+    '.mmMMMMMMMMMMmm.',
+    '.mmMMMMMMMMMMmm.',
+    '..MMMMMMMMMMMM..',
+    '..MMMMMMMMMMMM..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '沙土僵尸': [
+    '................',
+    '...NNNNNNNNNN...',
+    '...NaaaaaaaaN...',
+    '...NaaaaaaaaN...',
+    '...NakkaakkaN...',
+    '...NaaaaaaaaN...',
+    '...NaakkkkaaN...',
+    '...NaaaaaaaaN...',
+    '....TTTTTTTT....',
+    '.aaTTTTTTTTTTaa.',
+    '.aaTTTTTTTTTTaa.',
+    '..TTTTTTTTTTTT..',
+    '..TTTTTTTTTTTT..',
+    '..nnnn....nnnn..',
+    '..nnnn....nnnn..',
+    '..nnnn....nnnn..'
+  ],
+  '翎羽僵尸': [
+    '................',
+    '...qqqqqqqqqq...',
+    '...qbbbbbbbbq...',
+    '...qbbbbbbbbq...',
+    '...qbkkbbkkbq...',
+    '...qbbbbbbbbq...',
+    '...qbbkkkkbbq...',
+    '...qbbbbbbbbq...',
+    '....BBBBBBBB....',
+    '.bbBBBBBBBBBBbb.',
+    '.bbBBBBBBBBBBbb.',
+    '..BBBBBBBBBBBB..',
+    '..BBBBBBBBBBBB..',
+    '..wwww....wwww..',
+    '..wwww....wwww..',
+    '..wwww....wwww..'
+  ],
+  '超能僵尸': [
+    '................',
+    '...PPPPPPPPPP...',
+    '...PppppppppP...',
+    '...PppppppppP...',
+    '...PpkkppkkpP...',
+    '...PppppppppP...',
+    '...PppkkkkppP...',
+    '...PppppppppP...',
+    '....MMMMMMMM....',
+    '.ppMMMMMMMMMMpp.',
+    '.ppMMMMMMMMMMpp.',
+    '..MMMMMMMMMMMM..',
+    '..MMMMMMMMMMMM..',
+    '..PPPP....PPPP..',
+    '..PPPP....PPPP..',
+    '..PPPP....PPPP..'
+  ],
+  '虫虫僵尸': [
+    '................',
+    '...GGGGGGGGGG...',
+    '...GeeeeeeeeG...',
+    '...GeeeeeeeeG...',
+    '...GekkeekkeG...',
+    '...GeeeeeeeeG...',
+    '...GeekkkkeeG...',
+    '...GeeeeeeeeG...',
+    '....EEEEEEEE....',
+    '.eeEEEEEEEEEEee.',
+    '.eeEEEEEEEEEEee.',
+    '..EEEEEEEEEEEE..',
+    '..EEEEEEEEEEEE..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '岩石僵尸': [
+    '................',
+    '...jjjjjjjjjj...',
+    '...jttttttttj...',
+    '...jttttttttj...',
+    '...jtkkttkktj...',
+    '...jttttttttj...',
+    '...jttkkkkttj...',
+    '...jttttttttj...',
+    '....TTTTTTTT....',
+    '.ttTTTTTTTTTTtt.',
+    '.ttTTTTTTTTTTtt.',
+    '..TTTTTTTTTTTT..',
+    '..TTTTTTTTTTTT..',
+    '..nnnn....nnnn..',
+    '..nnnn....nnnn..',
+    '..nnnn....nnnn..'
+  ],
+  '幽灵僵尸': [
+    '................',
+    '...uuuuuuuuuu...',
+    '...uMMMMMMMMu...',
+    '...uMMMMMMMMu...',
+    '...uMrrMMrrMu...',
+    '...uMMMMMMMMu...',
+    '...uMMrrrrMMu...',
+    '...uMMMMMMMMu...',
+    '....mmmmmmmm....',
+    '.MMmmmmmmmmmmMM.',
+    '.MMmmmmmmmmmmMM.',
+    '..mmmmmmmmmmmm..',
+    '..mmmmmmmmmmmm..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..'
+  ],
+  '龙之僵尸': [
+    '................',
+    '...vvvvvvvvvv...',
+    '...vqqqqqqqqv...',
+    '...vqqqqqqqqv...',
+    '...vqkkqqkkqv...',
+    '...vqqqqqqqqv...',
+    '...vqqkkkkqqv...',
+    '...vqqqqqqqqv...',
+    '....BBBBBBBB....',
+    '.qqBBBBBBBBBBqq.',
+    '.qqBBBBBBBBBBqq.',
+    '..BBBBBBBBBBBB..',
+    '..BBBBBBBBBBBB..',
+    '..vvvv....vvvv..',
+    '..vvvv....vvvv..',
+    '..vvvv....vvvv..'
+  ],
+  '黑暗僵尸': [
+    '................',
+    '...kkkkkkkkkk...',
+    '...kzzzzzzzzk...',
+    '...kzzzzzzzzk...',
+    '...kzrrzzrrzk...',
+    '...kzzzzzzzzk...',
+    '...kzzrrrrzzk...',
+    '...kzzzzzzzzk...',
+    '....uuuuuuuu....',
+    '.zzuuuuuuuuuuzz.',
+    '.zzuuuuuuuuuuzz.',
+    '..uuuuuuuuuuuu..',
+    '..uuuuuuuuuuuu..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..'
+  ],
+  '钢铁僵尸': [
+    '................',
+    '...kkkkkkkkkk...',
+    '...kwwwwwwwwk...',
+    '...kwwwwwwwwk...',
+    '...kwrrwwrrwk...',
+    '...kwwwwwwwwk...',
+    '...kwwrrrrwwk...',
+    '...kwwwwwwwwk...',
+    '....jjjjjjjj....',
+    '.wwjjjjjjjjjjww.',
+    '.wwjjjjjjjjjjww.',
+    '..jjjjjjjjjjjj..',
+    '..jjjjjjjjjjjj..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '妖精僵尸': [
+    '................',
+    '...PPPPPPPPPP...',
+    '...PppppppppP...',
+    '...PppppppppP...',
+    '...PpkkppkkpP...',
+    '...PppppppppP...',
+    '...PppkkkkppP...',
+    '...PppppppppP...',
+    '....mmmmmmmm....',
+    '.ppmmmmmmmmmmpp.',
+    '.ppmmmmmmmmmmpp.',
+    '..mmmmmmmmmmmm..',
+    '..mmmmmmmmmmmm..',
+    '..PPPP....PPPP..',
+    '..PPPP....PPPP..',
+    '..PPPP....PPPP..'
+  ],
+  '下界僵尸': [
+    '................',
+    '...OOOOOOOOOO...',
+    '...OFFFFFFFFO...',
+    '...OFFFFFFFFO...',
+    '...OFyyFFyyFO...',
+    '...OFFFFFFFFO...',
+    '...OFFyyyyFFO...',
+    '...OFFFFFFFFO...',
+    '....rrrrrrrr....',
+    '.FFrrrrrrrrrrFF.',
+    '.FFrrrrrrrrrrFF.',
+    '..rrrrrrrrrrrr..',
+    '..rrrrrrrrrrrr..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..',
+    '..NNNN....NNNN..'
+  ],
+  '末影僵尸': [
+    '................',
+    '...kkkkkkkkkk...',
+    '...kuuuuuuuuk...',
+    '...kuuuuuuuuk...',
+    '...kuwwuuwwuk...',
+    '...kuuuuuuuuk...',
+    '...kuuwwwwuuk...',
+    '...kuuuuuuuuk...',
+    '....vvvvvvvv....',
+    '.uuvvvvvvvvvvuu.',
+    '.uuvvvvvvvvvvuu.',
+    '..vvvvvvvvvvvv..',
+    '..vvvvvvvvvvvv..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..',
+    '..kkkk....kkkk..'
   ]
 };
 /* ================= 宝可梦数据（沿用宝可梦大冒险的数值，招式名去掉 emoji） ================= */
@@ -418,7 +1758,60 @@ var SPECIES = [
   {name:'小拉达',   type:'普通', hp:62, atk:13,  sp:18},
   {name:'胖丁',     type:'普通', hp:82, atk:14,  sp:18},
   {name:'绿毛虫',   type:'虫', hp:38,  atk:9.5,  sp:13},
-  {name:'皮卡丘',   type:'电', hp:90,  atk:16.5, sp:20}
+  {name:'皮卡丘',   type:'电', hp:90,  atk:16.5, sp:20},
+  {name:'海豹球', type:'冰', hp:50, atk:10, sp:13, noDex:true},
+  {name:'冰鼠', type:'冰', hp:46, atk:11, sp:15, noDex:true},
+  {name:'猴怪', type:'格斗', hp:48, atk:13, sp:16, noDex:true},
+  {name:'腕力', type:'格斗', hp:55, atk:12, sp:13, noDex:true},
+  {name:'超音蝠', type:'毒', hp:40, atk:11, sp:18, noDex:true},
+  {name:'瓦斯弹', type:'毒', hp:52, atk:12, sp:14, noDex:true},
+  {name:'穿山鼠', type:'地面', hp:46, atk:13, sp:15, noDex:true},
+  {name:'地鼠', type:'地面', hp:38, atk:12, sp:12, noDex:true},
+  {name:'素利普', type:'超能', hp:50, atk:11, sp:13, noDex:true},
+  {name:'果然翁', type:'超能', hp:90, atk:8, sp:10, noDex:true},
+  {name:'小拳石', type:'岩石', hp:50, atk:13, sp:12, noDex:true},
+  {name:'朝北鼻', type:'岩石', hp:48, atk:11, sp:10, noDex:true},
+  {name:'鬼斯', type:'幽灵', hp:42, atk:12, sp:16, noDex:true},
+  {name:'飘浮气球', type:'幽灵', hp:44, atk:11, sp:15, noDex:true},
+  {name:'迷你龙', type:'龙', hp:44, atk:12, sp:16, noDex:true},
+  {name:'圆陆鲨', type:'龙', hp:50, atk:13, sp:14, noDex:true},
+  {name:'土狼犬', type:'恶', hp:46, atk:12, sp:15, noDex:true},
+  {name:'索罗亚', type:'恶', hp:48, atk:13, sp:17, noDex:true},
+  {name:'小磁怪', type:'电', hp:44, atk:12, sp:15, noDex:true},
+  {name:'可可多拉', type:'钢', hp:50, atk:13, sp:12, noDex:true},
+  {name:'皮皮', type:'妖精', hp:48, atk:11, sp:15, noDex:true},
+  {name:'大嘴娃', type:'妖精', hp:50, atk:13, sp:14, noDex:true},
+  {name:'卡比兽', type:'普通', hp:160, atk:20, sp:10, noDex:true},
+  {name:'喷火龙', type:'火', hp:150, atk:22, sp:19, noDex:true},
+  {name:'暴鲤龙', type:'水', hp:155, atk:21, sp:16, noDex:true},
+  {name:'妙蛙花', type:'草', hp:145, atk:19, sp:14, noDex:true},
+  {name:'雷丘', type:'电', hp:120, atk:20, sp:21, noDex:true},
+  {name:'拉普拉斯', type:'冰', hp:145, atk:19, sp:17, noDex:true},
+  {name:'怪力', type:'格斗', hp:150, atk:21, sp:16, noDex:true},
+  {name:'独角犀牛', type:'地面', hp:140, atk:20, sp:14, noDex:true},
+  {name:'比雕', type:'飞行', hp:130, atk:19, sp:20, noDex:true},
+  {name:'胡地', type:'超能', hp:120, atk:22, sp:20, noDex:true},
+  {name:'巴大蝶', type:'虫', hp:125, atk:18, sp:18, noDex:true},
+  {name:'班吉拉', type:'岩石', hp:160, atk:23, sp:15, noDex:true},
+  {name:'耿鬼', type:'幽灵', hp:140, atk:21, sp:19, noDex:true},
+  {name:'暴飞龙', type:'龙', hp:150, atk:22, sp:18, noDex:true},
+  {name:'月亮伊布', type:'恶', hp:140, atk:19, sp:18, noDex:true},
+  {name:'巨金怪', type:'钢', hp:150, atk:22, sp:16, noDex:true},
+  {name:'仙子伊布', type:'妖精', hp:130, atk:19, sp:18, noDex:true},
+  {name:'水晶灯', type:'幽灵', hp:145, atk:21, sp:17, noDex:true},
+  {name:'三头龙', type:'龙', hp:155, atk:22, sp:17, noDex:true},
+  {name:'六尾', type:'火', hp:46, atk:12, sp:17, noDex:true},
+  {name:'小火马', type:'火', hp:48, atk:13, sp:17, noDex:true},
+  {name:'鲤鱼王', type:'水', hp:40, atk:8, sp:12, noDex:true},
+  {name:'可达鸭', type:'水', hp:52, atk:11, sp:14, noDex:true},
+  {name:'走路草', type:'草', hp:48, atk:11, sp:14, noDex:true},
+  {name:'霹雳电球', type:'电', hp:46, atk:11, sp:16, noDex:true},
+  {name:'烈雀', type:'飞行', hp:44, atk:12, sp:16, noDex:true},
+  {name:'毛球', type:'虫', hp:42, atk:11, sp:15, noDex:true},
+  {name:'蛋蛋', type:'超能', hp:48, atk:11, sp:13, noDex:true},
+  {name:'灯火灵', type:'幽灵', hp:46, atk:12, sp:15, noDex:true},
+  {name:'多龙', type:'龙', hp:46, atk:12, sp:16, noDex:true},
+  {name:'双弹瓦斯', type:'毒', hp:145, atk:20, sp:16, noDex:true}
 ];
 var MOVES = {
   '妙蛙种子': [{n:'藤鞭',et:'草',k:.85,acc:.95},{n:'飞叶快刀',et:'草',k:1.25,acc:.78},{n:'撞击',et:'普通',k:.55,acc:1}],
@@ -434,7 +1827,60 @@ var MOVES = {
   '烈空座':   [{n:'龙之波动',et:'龙',k:1.25,acc:.9},{n:'流星群',et:'龙',k:1.45,acc:.75},{n:'神速',et:'普通',k:.9,acc:1}],
   '奇拉蒂娜': [{n:'阴影球',et:'幽灵',k:1.3,acc:.88},{n:'波导弹',et:'格斗',k:1.15,acc:.85},{n:'龙爪',et:'龙',k:1.25,acc:.9}],
   '阿尔宙斯': [{n:'创世之光',et:'普通',k:1.3,acc:.9},{n:'制裁之砾',et:'岩石',k:1.25,acc:.8},{n:'影分身',et:'恶',k:1.1,acc:.85}],
-  '末影龙':   [{n:'龙息',et:'龙',k:1.3,acc:.9},{n:'末地冲击',et:'普通',k:1.4,acc:.75},{n:'俯冲猛击',et:'飞行',k:1.2,acc:.85}]
+  '末影龙':   [{n:'龙息',et:'龙',k:1.3,acc:.9},{n:'末地冲击',et:'普通',k:1.4,acc:.75},{n:'俯冲猛击',et:'飞行',k:1.2,acc:.85}],
+  '海豹球': [{n:'冰粒',et:'冰',k:.9,acc:.95},{n:'急冻光线',et:'冰',k:1.3,acc:.75},{n:'撞击',et:'普通',k:.6,acc:1}],
+  '冰鼠': [{n:'冰砾',et:'冰',k:1,acc:.95},{n:'冰之牙',et:'冰',k:1.15,acc:.85},{n:'撞击',et:'普通',k:.7,acc:1}],
+  '猴怪': [{n:'空手劈',et:'格斗',k:1.25,acc:.8},{n:'音速拳',et:'格斗',k:.8,acc:1},{n:'撞击',et:'普通',k:.8,acc:1}],
+  '腕力': [{n:'空手劈',et:'格斗',k:1.25,acc:.8},{n:'地球上投',et:'格斗',k:1.1,acc:.85},{n:'撞击',et:'普通',k:.75,acc:1}],
+  '超音蝠': [{n:'超音波',et:'普通',k:.7,acc:.9},{n:'咬住',et:'恶',k:1.2,acc:.85},{n:'燕返',et:'飞行',k:1.2,acc:.85}],
+  '瓦斯弹': [{n:'毒瓦斯',et:'毒',k:1,acc:.9},{n:'污泥炸弹',et:'毒',k:1.25,acc:.8},{n:'撞击',et:'普通',k:.7,acc:1}],
+  '穿山鼠': [{n:'挖洞',et:'地面',k:1.25,acc:.85},{n:'抓',et:'普通',k:.8,acc:.98},{n:'岩崩',et:'岩石',k:1.2,acc:.8}],
+  '地鼠': [{n:'挖洞',et:'地面',k:1.25,acc:.85},{n:'泥巴炸弹',et:'地面',k:1.1,acc:.85},{n:'抓',et:'普通',k:.75,acc:.98}],
+  '素利普': [{n:'催眠术',et:'普通',k:.6,acc:.85},{n:'精神强念',et:'超能',k:1.3,acc:.8},{n:'撞击',et:'普通',k:.65,acc:1}],
+  '果然翁': [{n:'影子球',et:'幽灵',k:1.2,acc:.85},{n:'精神强念',et:'超能',k:1.2,acc:.85},{n:'撞击',et:'普通',k:.6,acc:1}],
+  '小拳石': [{n:'岩崩',et:'岩石',k:1.2,acc:.8},{n:'石头滚',et:'岩石',k:1,acc:.9},{n:'撞击',et:'普通',k:.7,acc:1}],
+  '朝北鼻': [{n:'石刃',et:'岩石',k:1.35,acc:.75},{n:'电磁炮',et:'电',k:1.3,acc:.7},{n:'撞击',et:'普通',k:.7,acc:1}],
+  '鬼斯': [{n:'舌舔',et:'幽灵',k:.9,acc:.95},{n:'影子球',et:'幽灵',k:1.3,acc:.85},{n:'超音波',et:'普通',k:.7,acc:.9}],
+  '飘浮气球': [{n:'影子球',et:'幽灵',k:1.2,acc:.85},{n:'翅膀攻击',et:'飞行',k:1.1,acc:.85},{n:'舌舔',et:'幽灵',k:.85,acc:.95}],
+  '迷你龙': [{n:'龙之怒',et:'龙',k:1.35,acc:.75},{n:'电光一闪',et:'普通',k:.7,acc:1},{n:'咬住',et:'恶',k:1.2,acc:.85}],
+  '圆陆鲨': [{n:'龙爪',et:'龙',k:1.25,acc:.9},{n:'咬住',et:'恶',k:1.2,acc:.85},{n:'泥巴炸弹',et:'地面',k:1.1,acc:.85}],
+  '土狼犬': [{n:'咬住',et:'恶',k:1.2,acc:.85},{n:'电光一闪',et:'普通',k:.7,acc:1},{n:'泥巴炸弹',et:'地面',k:1.1,acc:.85}],
+  '索罗亚': [{n:'影子球',et:'幽灵',k:1.25,acc:.85},{n:'咬住',et:'恶',k:1.2,acc:.85},{n:'恶之波动',et:'恶',k:1.3,acc:.85}],
+  '小磁怪': [{n:'电击',et:'电',k:.95,acc:.95},{n:'金属爪',et:'钢',k:1.1,acc:.85},{n:'电磁炮',et:'电',k:1.3,acc:.7}],
+  '可可多拉': [{n:'金属爪',et:'钢',k:1.1,acc:.85},{n:'铁头',et:'钢',k:1.25,acc:.8},{n:'撞击',et:'普通',k:.75,acc:1}],
+  '皮皮': [{n:'巨声',et:'普通',k:1.15,acc:.9},{n:'魅惑之声',et:'妖精',k:1.25,acc:.85},{n:'撞击',et:'普通',k:.65,acc:1}],
+  '大嘴娃': [{n:'咬住',et:'恶',k:1.2,acc:.85},{n:'金属爪',et:'钢',k:1.1,acc:.85},{n:'魅惑之声',et:'妖精',k:1.25,acc:.85}],
+  '卡比兽': [{n:'泰山压顶',et:'普通',k:1.3,acc:.85},{n:'致命一击',et:'普通',k:1.2,acc:.85},{n:'睡觉',et:'超能',k:.6,acc:1}],
+  '喷火龙': [{n:'大字爆炎',et:'火',k:1.4,acc:.8},{n:'翅膀攻击',et:'飞行',k:1.25,acc:.85},{n:'龙之波动',et:'龙',k:1.35,acc:.8}],
+  '暴鲤龙': [{n:'咬碎',et:'恶',k:1.3,acc:.85},{n:'龙之波动',et:'龙',k:1.35,acc:.8},{n:'水炮',et:'水',k:1.4,acc:.8}],
+  '妙蛙花': [{n:'日光束',et:'草',k:1.45,acc:.8},{n:'污泥炸弹',et:'毒',k:1.25,acc:.8},{n:'飞叶快刀',et:'草',k:1.3,acc:.85}],
+  '雷丘': [{n:'十万伏特',et:'电',k:1.35,acc:.9},{n:'打雷',et:'电',k:1.5,acc:.7},{n:'电光一闪',et:'普通',k:.75,acc:1}],
+  '拉普拉斯': [{n:'冷冻光线',et:'冰',k:1.4,acc:.8},{n:'水炮',et:'水',k:1.3,acc:.85},{n:'泰山压顶',et:'普通',k:1.2,acc:.85}],
+  '怪力': [{n:'近身战',et:'格斗',k:1.45,acc:.8},{n:'十字劈',et:'格斗',k:1.3,acc:.85},{n:'当真打击',et:'格斗',k:1.25,acc:.85}],
+  '独角犀牛': [{n:'石刃',et:'岩石',k:1.35,acc:.8},{n:'角刺',et:'地面',k:1.25,acc:.85},{n:'踩踏',et:'普通',k:1.15,acc:.9}],
+  '比雕': [{n:'翅膀攻击',et:'飞行',k:1.3,acc:.85},{n:'勇鸟猛攻',et:'飞行',k:1.45,acc:.75},{n:'电光一闪',et:'普通',k:.75,acc:1}],
+  '胡地': [{n:'精神强念',et:'超能',k:1.5,acc:.75},{n:'未来预知',et:'超能',k:1.35,acc:.8},{n:'自我再生',et:'普通',k:.6,acc:1}],
+  '巴大蝶': [{n:'银色旋风',et:'虫',k:1.35,acc:.85},{n:'幻象术',et:'超能',k:1.25,acc:.85},{n:'毒粉',et:'毒',k:.9,acc:.95}],
+  '班吉拉': [{n:'岩崩',et:'岩石',k:1.45,acc:.8},{n:'咬碎',et:'恶',k:1.3,acc:.85},{n:'地震',et:'地面',k:1.5,acc:.8}],
+  '耿鬼': [{n:'影子球',et:'幽灵',k:1.45,acc:.85},{n:'污泥炸弹',et:'毒',k:1.25,acc:.8},{n:'舌舔',et:'幽灵',k:.95,acc:.95}],
+  '暴飞龙': [{n:'龙之波动',et:'龙',k:1.4,acc:.85},{n:'翅膀攻击',et:'飞行',k:1.3,acc:.85},{n:'过热',et:'火',k:1.45,acc:.8}],
+  '月亮伊布': [{n:'咬碎',et:'恶',k:1.35,acc:.85},{n:'恶之波动',et:'恶',k:1.3,acc:.85},{n:'月光',et:'普通',k:.6,acc:1}],
+  '巨金怪': [{n:'流星锤',et:'钢',k:1.5,acc:.75},{n:'子弹拳',et:'钢',k:1.2,acc:.95},{n:'意念头锤',et:'超能',k:1.3,acc:.85}],
+  '仙子伊布': [{n:'月亮之力',et:'妖精',k:1.45,acc:.85},{n:'汲取之吻',et:'妖精',k:1.3,acc:.9},{n:'魔法射线',et:'妖精',k:1.25,acc:.85}],
+  '水晶灯': [{n:'影子球',et:'幽灵',k:1.4,acc:.85},{n:'热风',et:'火',k:1.35,acc:.85},{n:'鬼火',et:'火',k:1.25,acc:.85}],
+  '三头龙': [{n:'龙之波动',et:'龙',k:1.4,acc:.85},{n:'恶之波动',et:'恶',k:1.35,acc:.85},{n:'加农光炮',et:'钢',k:1.3,acc:.85}],
+  '六尾': [{n:'火花',et:'火',k:1.15,acc:.85},{n:'火焰轮',et:'火',k:1.25,acc:.85},{n:'电光一闪',et:'普通',k:.75,acc:1}],
+  '小火马': [{n:'火花',et:'火',k:1.15,acc:.85},{n:'火焰轮',et:'火',k:1.25,acc:.85},{n:'角刺',et:'普通',k:1.1,acc:.9}],
+  '鲤鱼王': [{n:'跃起',et:'普通',k:1.1,acc:.9},{n:'跃龙门',et:'普通',k:.1,acc:1},{n:'咬住',et:'恶',k:1.15,acc:.85}],
+  '可达鸭': [{n:'念力',et:'超能',k:1.2,acc:.85},{n:'抓',et:'普通',k:1.1,acc:.9},{n:'水枪',et:'水',k:1.2,acc:.85}],
+  '走路草': [{n:'吸取',et:'草',k:1.15,acc:.9},{n:'溶解液',et:'毒',k:1.15,acc:.85},{n:'飞叶快刀',et:'草',k:1.25,acc:.85}],
+  '霹雳电球': [{n:'抓',et:'普通',k:1.1,acc:.9},{n:'电击',et:'电',k:1.2,acc:.9},{n:'电光',et:'普通',k:1.15,acc:.95}],
+  '烈雀': [{n:'啄',et:'飞行',k:1.2,acc:.9},{n:'连续啄',et:'普通',k:1.15,acc:.85},{n:'电光一闪',et:'普通',k:.75,acc:1}],
+  '毛球': [{n:'抓',et:'普通',k:1.1,acc:.9},{n:'念力',et:'超能',k:1.2,acc:.85},{n:'毒粉',et:'毒',k:.9,acc:.95}],
+  '蛋蛋': [{n:'念力',et:'超能',k:1.2,acc:.85},{n:'飞叶快刀',et:'草',k:1.25,acc:.85},{n:'催眠术',et:'超能',k:.1,acc:.7}],
+  '灯火灵': [{n:'舌舔',et:'幽灵',k:1.15,acc:.9},{n:'火花',et:'火',k:1.15,acc:.85},{n:'影子球',et:'幽灵',k:1.3,acc:.8}],
+  '多龙': [{n:'龙息',et:'龙',k:1.2,acc:.9},{n:'咬住',et:'恶',k:1.15,acc:.85},{n:'翅膀攻击',et:'飞行',k:1.15,acc:.85}],
+  '双弹瓦斯': [{n:'污泥炸弹',et:'毒',k:1.4,acc:.85},{n:'大字爆炎',et:'火',k:1.45,acc:.8},{n:'踩踏',et:'普通',k:1.25,acc:.85}]
 };
 var TYPE_CHART = {
   '火':   {'草':1.5, '虫':1.5, '水':0.7, '火':0.7, '岩石':0.7},
@@ -445,7 +1891,15 @@ var TYPE_CHART = {
   '飞行': {'草':1.5, '虫':1.5, '电':0.7, '岩石':0.7},
   '虫':   {'草':1.5, '火':0.7, '飞行':0.7, '岩石':0.7},
   '龙':   {'龙':1.5},
-  '恶':   {'虫':0.7}
+  '恶':   {'虫':0.7},
+  '普通': {'岩石':0.7, '钢':0.7, '幽灵':0.7},
+  '冰':   {'草':1.5, '地面':1.5, '飞行':1.5, '龙':1.5, '火':0.7, '水':0.7, '冰':0.7, '钢':0.7},
+  '格斗': {'普通':1.5, '岩石':1.5, '冰':1.5, '恶':1.5, '飞行':0.7, '毒':0.7, '虫':0.7, '妖精':0.7},
+  '毒':   {'草':1.5, '妖精':1.5, '毒':0.7, '地面':0.7, '岩石':0.7, '幽灵':0.7},
+  '地面': {'火':1.5, '电':1.5, '岩石':1.5, '钢':1.5, '毒':1.5, '虫':0.7, '草':0.7, '飞行':0.7},
+  '超能': {'格斗':1.5, '毒':1.5, '超能':0.7, '钢':0.7},
+  '钢':   {'岩石':1.5, '冰':1.5, '妖精':1.5, '火':0.7, '水':0.7, '电':0.7, '钢':0.7},
+  '妖精': {'格斗':1.5, '龙':1.5, '恶':1.5, '火':0.7, '毒':0.7, '钢':0.7}
 };
 function typeMul(atkType, defType){
   var row = TYPE_CHART[atkType];
@@ -507,7 +1961,7 @@ function pixInfo(){
 }
 /* ================= 方块世界 ================= */
 var W=96, H=48, D=96, SEA=14;
-var AIR=0,GRASS=1,DIRT=2,STONE=3,WATER=4,ORE=5,BEDROCK=6,SAND=7;
+var AIR=0,GRASS=1,DIRT=2,STONE=3,WATER=4,ORE=5,BEDROCK=6,SAND=7,OBSIDIAN=8;
 var BLOCKS=[null,
  {name:'草方块',top:[110,190,80],side:[120,105,66],bottom:[134,110,74]},
  {name:'泥土',top:[136,100,66],side:[136,100,66],bottom:[136,100,66]},
@@ -515,7 +1969,8 @@ var BLOCKS=[null,
  {name:'水',top:[64,132,215],side:[56,118,200],bottom:[56,118,200],alpha:.72},
  {name:'宝可矿',top:[246,204,80],side:[230,188,70],bottom:[210,170,60]},
  {name:'基岩',top:[70,70,76],side:[64,64,70],bottom:[58,58,64]},
- {name:'沙子',top:[226,209,150],side:[216,199,140],bottom:[206,189,130]}
+ {name:'沙子',top:[226,209,150],side:[216,199,140],bottom:[206,189,130]},
+ {name:'黑曜石',top:[46,37,74],side:[38,30,62],bottom:[30,24,50]}
 ];
 var world=new Uint8Array(W*H*D);
 function widx(x,y,z){return (y*D+z)*W+x;}
@@ -545,11 +2000,12 @@ function fbm(x,y,s){
   for(var i=0;i<4;i++){ t+=noise2(x*f,y*f,s+i*101)*amp; norm+=amp; amp*=.5; f*=2; }
   return t/norm;
 }
-function generate(){
+function generate(sd){
+  var so=(sd==null)?0:sd*13.7;
   world.fill(0);
   for(var x=0;x<W;x++){
     for(var z=0;z<D;z++){
-      var h=Math.floor(6+fbm(x/13,z/13,7)*26);
+      var h=Math.floor(6+fbm(x/13+so,z/13-so*0.6,7)*26);
       if(h<4)h=4; if(h>H-14)h=H-14;
       var beach=(h<=SEA+1);
       for(var y=0;y<=h;y++){
@@ -565,7 +2021,10 @@ function generate(){
   for(var x2=0;x2<W;x2++)for(var z2=0;z2<D;z2++){
     var h2=surfaceY(x2,z2);
     for(var y3=1;y3<h2-3;y3++){
-      if(get(x2,y3,z2)===STONE&&hash2(x2*3+y3,z2*5-y3,42)<0.024)set(x2,y3,z2,ORE);
+      if(get(x2,y3,z2)===STONE){
+        if(hash2(x2*3+y3,z2*5-y3,42)<0.024)set(x2,y3,z2,ORE);
+        else if(y3<16&&hash2(x2*5-y3,z2*7+y3,43)<0.032)set(x2,y3,z2,OBSIDIAN);
+      }
     }
   }
 }
@@ -597,7 +2056,7 @@ function teleport(){
   P.x=spawnX;P.z=spawnZ;P.footY=surfaceY(Math.floor(spawnX),Math.floor(spawnZ));P.vy=0;P.onGround=true;P.invuln=2;
 }
 /* ================= 输入状态 ================= */
-var keys={}, stickVec={f:0,s:0}, mode='start', T=0;
+var keys={}, stickVec={f:0,s:0}, mode='start', T=0, look=null;
 /* ================= 投影 ================= */
 var FOV=1.25, NEAR=0.12;
 function camSpace(wx,wy,wz){
@@ -666,6 +2125,7 @@ function render(){
   if(get(Math.floor(P.x),Math.floor(eyeY()),Math.floor(P.z))===WATER){
     ctx.fillStyle='rgba(40,90,200,.32)'; ctx.fillRect(0,0,viewW,viewH);
   }
+  drawGuideFrame();
   drawCrosshair();
 }
 function collectFaces(list){
@@ -721,7 +2181,7 @@ function collectSprites(list){
     cs=camSpace(t.x,t.y+0.85,t.z);
     if(cs.z<0.3)continue;
     p=projPt(cs);
-    hpx=Math.max(2,Math.round(focal*1.3/cs.z));
+    hpx=Math.max(2,Math.round(focal*(t.isRep?1.9:1.3)/cs.z));
     px=Math.max(1,Math.round(hpx/16));
     list.push({depth:cs.z,kind:'sp',key:t.pix,x:p.x-hpx/2,y:p.y-hpx,px:px,alpha:1,white:t.hurtT>0&&(Math.floor(T*14)%2===0)});
   }
@@ -852,19 +2312,60 @@ function raycastAimed(maxD){
   return best;
 }
 /* ================= 挖 / 放 / 打 ================= */
+function bodyBox(t){
+  var hw,h0,h1;
+  if(t.isLegend){hw=0.96;h0=t.y+0.3;h1=t.y+3.3;}
+  else if(t.isRM){hw=0.76;h0=t.y+0.3;h1=t.y+2.2;}
+  else if(t.isFoe){hw=0.68;h0=t.y+0.3;h1=t.y+2.6;}
+  else{hw=0.52;h0=t.y+0.3;h1=t.y+2.2;}
+  return {x:t.x,z:t.z,y0:h0,y1:h1,hw:hw};
+}
+function rayBox(ox,oy,oz,dx,dy,dz,b){
+  var tmin=-1e9,tmax=1e9,t1,t2,tt;
+  if(Math.abs(dx)<1e-9){if(ox<b.x-b.hw||ox>b.x+b.hw)return null;}
+  else{t1=(b.x-b.hw-ox)/dx;t2=(b.x+b.hw-ox)/dx;if(t1>t2){tt=t1;t1=t2;t2=tt;}if(t1>tmin)tmin=t1;if(t2<tmax)tmax=t2;if(tmin>tmax)return null;}
+  if(Math.abs(dy)<1e-9){if(oy<b.y0||oy>b.y1)return null;}
+  else{t1=(b.y0-oy)/dy;t2=(b.y1-oy)/dy;if(t1>t2){tt=t1;t1=t2;t2=tt;}if(t1>tmin)tmin=t1;if(t2<tmax)tmax=t2;if(tmin>tmax)return null;}
+  if(Math.abs(dz)<1e-9){if(oz<b.z-b.hw||oz>b.z+b.hw)return null;}
+  else{t1=(b.z-b.hw-oz)/dz;t2=(b.z+b.hw-oz)/dz;if(t1>t2){tt=t1;t1=t2;t2=tt;}if(t1>tmin)tmin=t1;if(t2<tmax)tmax=t2;if(tmin>tmax)return null;}
+  if(tmax<0)return null;
+  if(tmin<0)return 0;
+  return tmin;
+}
+function rayHitTarget(t,maxD){
+  var cp=Math.cos(P.pitch);
+  var dx=Math.cos(P.yaw)*cp, dy=Math.sin(P.pitch), dz=Math.sin(P.yaw)*cp;
+  var tmin=rayBox(P.x,eyeY(),P.z,dx,dy,dz,bodyBox(t));
+  if(tmin==null)return false;
+  if(tmin>maxD)return false;
+  var cx=t.x-P.x, cy=(t.y+0.9)-eyeY(), cz=t.z-P.z;
+  var cd=Math.sqrt(cx*cx+cy*cy+cz*cz);
+  return cd<=maxD;
+}
 function aimEnemy(){
-  var fx=Math.cos(P.yaw), fz=Math.sin(P.yaw);
-  var best=null, bd=3.4;
+  var best=null, bd=3.6;
   var all=enemies.concat(wilds);
   for(var i=0;i<all.length;i++){
     var t=all[i];
-    var dx=t.x-P.x, dz=t.z-P.z;
-    var d=Math.sqrt(dx*dx+dz*dz);
-    if(d<bd&&d>0.001){
-      var dot=(dx*fx+dz*fz)/d;
-      if(dot>0.8){bd=d;best=t;}
+    if(rayHitTarget(t,bd)){
+      var dx=t.x-P.x, dy=(t.y+0.9)-eyeY(), dz=t.z-P.z;
+      var d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if(d<bd){bd=d;best=t;}
     }
   }
+  return best;
+}
+function aimCatchable(maxD){
+  var best=null, bd=maxD;
+  function consider(t){
+    if(rayHitTarget(t,maxD)){
+      var dx=t.x-P.x, dz=t.z-P.z;
+      var d=Math.sqrt(dx*dx+dz*dz);
+      if(d<bd){bd=d;best=t;}
+    }
+  }
+  for(var i=0;i<wilds.length;i++)consider(wilds[i]);
+  for(var j=0;j<enemies.length;j++)if(enemies[j].isLegend)consider(enemies[j]);
   return best;
 }
 function punch(t){
@@ -900,11 +2401,12 @@ function mineBlock(){
   if(hit.b===BEDROCK){msg('基岩挖不动！');return false;}
   var b=hit.b;
   set(hit.x,hit.y,hit.z,AIR);
-  burst(hit.x+0.5,hit.y+0.5,hit.z+0.5,b===ORE?'#f6cc50':(b===WATER?'#4084d7':'#9a7a52'),8);
+  burst(hit.x+0.5,hit.y+0.5,hit.z+0.5,b===ORE?'#f6cc50':(b===WATER?'#4084d7':(b===OBSIDIAN?'#6a5acd':'#9a7a52')),8);
   if(b===ORE){st.balls+=2;msg('挖到宝可矿！精灵球 +2（共'+st.balls+'个）');}
   else if(b===GRASS){st.inv[0]++;msg('挖到草方块！');}
   else if(b===DIRT||b===SAND){st.inv[1]++;msg('挖到泥土！');}
   else if(b===STONE){st.inv[2]++;msg('挖到石头！');}
+  else if(b===OBSIDIAN){st.inv[3]++;msg('挖到黑曜石！钥匙 +1（共 '+st.inv[3]+' 个，够 10 个就能搭传送门）');}
   else msg('挖掉了！');
   syncHUD();
   return true;
@@ -917,7 +2419,7 @@ function placeCrosshair(){
   var cur=get(nx2,ny2,nz2);
   if(cur!==AIR&&cur!==WATER){msg('那里放不下');return false;}
   if(st.inv[st.slot]<=0){msg('这种方块没有了，先去挖一些吧');return false;}
-  set(nx2,ny2,nz2,st.slot===0?GRASS:(st.slot===1?DIRT:STONE));
+  set(nx2,ny2,nz2,st.slot===0?GRASS:(st.slot===1?DIRT:(st.slot===2?STONE:OBSIDIAN)));
   if(collidesAt(P.x,P.footY,P.z)){
     var fx=Math.floor(P.x), fz=Math.floor(P.z), fy=Math.floor(P.footY+0.02);
     if(nx2===fx&&nz2===fz&&ny2===fy){P.footY=ny2+1.02;P.vy=0;P.onGround=true;}
@@ -930,8 +2432,18 @@ function placeCrosshair(){
   return true;
 }
 function crosshairAction(){
+  var hit=raycastAimed(5.5);
+  var blockD=1e9;
+  if(hit){
+    var hdx=hit.x+0.5-P.x, hdy=hit.y+0.5-eyeY(), hdz=hit.z+0.5-P.z;
+    blockD=Math.sqrt(hdx*hdx+hdy*hdy+hdz*hdz);
+  }
   var e=aimEnemy();
-  if(e){punch(e);return;}
+  if(e){
+    var edx=e.x-P.x, edy=(e.y+0.9)-eyeY(), edz=e.z-P.z;
+    var eD=Math.sqrt(edx*edx+edy*edy+edz*edz);
+    if(eD<blockD+0.6){punch(e);return;}
+  }
   mineBlock();
 }
 /* ================= 粒子 ================= */
@@ -1090,9 +2602,20 @@ function hurtPlayer(dmg,srcName){
 }
 /* ================= 输入绑定 ================= */
 function bindHold(el,fn){
-  el.addEventListener('pointerdown',function(e){e.preventDefault();fn();el._hold=setInterval(function(){if(el._down)fn();},380);el._down=true;});
-  el.addEventListener('pointerup',function(){el._down=false;if(el._hold){clearInterval(el._hold);el._hold=null;}});
-  el.addEventListener('pointercancel',function(){el._down=false;if(el._hold){clearInterval(el._hold);el._hold=null;}});
+  var rel=function(){el._down=false;if(el._hold){clearInterval(el._hold);el._hold=null;}};
+  el.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    if(el._down)return;
+    fn();
+    try{if(el.setPointerCapture&&e.pointerId!=null)el.setPointerCapture(e.pointerId);}catch(_){}
+    el._down=true;
+    if(!el._hold)el._hold=setInterval(function(){if(el._down)fn();},380);
+  });
+  el.addEventListener('pointerup',function(){rel();});
+  el.addEventListener('pointercancel',function(){rel();});
+  el.addEventListener('lostpointercapture',function(){rel();});
+  el.addEventListener('pointerleave',function(e){if(!e.buttons)rel();});
+  window.addEventListener('blur',function(){rel();});
 }
 function bindTap(el,fn){
   el.addEventListener('pointerdown',function(e){e.preventDefault();fn();});
@@ -1102,24 +2625,27 @@ function bindInput(){
     var k=(e.key||'').toLowerCase();
     keys[k]=true;
     if(e.repeat)return;
+    if(k==='escape'){if(portalOvOpen)closePortalPanel();var dov=document.getElementById('dexOv');if(dov&&!dov.classList.contains('hide'))toggleDex(false);return;}
+    if(k==='r'&&endOvOpen){fullRestart();return;}
     if(k===' '){if(mode==='world'){e.preventDefault();jumpPressed();}return;}
     if(k==='f'&&mode==='world'){setFly(!P.flying);return;}
     if(mode==='world'){
       if(k==='e')throwBallNow();
-      if(k==='1')selSlot(0); if(k==='2')selSlot(1); if(k==='3')selSlot(2);
+      if(k==='1')selSlot(0); if(k==='2')selSlot(1); if(k==='3')selSlot(2); if(k==='4')selSlot(3);
     }
   });
   window.addEventListener('keyup',function(e){keys[(e.key||'').toLowerCase()]=false;});
-  window.addEventListener('blur',function(){keys={};stickVec.f=0;stickVec.s=0;});
-  var look=null;
+  window.addEventListener('blur',function(){keys={};stickVec.f=0;stickVec.s=0;look=null;});
   cv.addEventListener('pointerdown',function(e){
-    if(mode!=='world')return;
+    if(mode!=='world'||portalOvOpen)return;
     if(e.pointerType!=='touch'&&e.button!==0&&e.button!==2)return;
-    look={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,t0:now()};
+    if(look&&now()-look.t0<3000)return;
+    look={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,t0:now(),btn:e.button};
     if(cv.setPointerCapture){try{cv.setPointerCapture(e.pointerId);}catch(err){}}
   });
   cv.addEventListener('pointermove',function(e){
     if(!look||e.pointerId!==look.id)return;
+    if(e.buttons===0){look=null;return;}
     var dx=e.clientX-look.x, dy2=e.clientY-look.y;
     look.x=e.clientX;look.y=e.clientY;
     look.moved+=Math.abs(dx)+Math.abs(dy2);
@@ -1130,9 +2656,14 @@ function bindInput(){
   });
   cv.addEventListener('pointerup',function(e){
     if(!look||e.pointerId!==look.id)return;
-    if(look.moved<4&&now()-look.t0<300&&mode==='world')crosshairAction();
+    if(e.pointerType!=='touch'&&look.btn!=null&&e.button!=null&&e.button!==look.btn)return;
+    if(look.moved<4&&now()-look.t0<300&&mode==='world'&&!portalOvOpen)crosshairAction();
     look=null;
   });
+  cv.addEventListener('pointercancel',function(){look=null;});
+  cv.addEventListener('lostpointercapture',function(){look=null;});
+  cv.addEventListener('pointerleave',function(e){if(e.buttons===0)look=null;});
+  cv.addEventListener('contextmenu',function(e){if(e.preventDefault)e.preventDefault();look=null;});
   var stEl=document.getElementById('stick');
   var knob=document.getElementById('knob');
   var sId=null;
@@ -1157,7 +2688,7 @@ function bindInput(){
   stEl.addEventListener('pointerup',stickOff);
   stEl.addEventListener('pointercancel',stickOff);
   bindHold(document.getElementById('btnDig'),function(){if(mode==='world')crosshairAction();});
-  bindTap(document.getElementById('btnPlace'),function(){if(mode==='world')placeCrosshair();});
+  bindHold(document.getElementById('btnPlace'),function(){if(mode==='world')placeCrosshair();});
   (function(){
     var bt=document.getElementById('btnThrow'),bTd=null;
     if(!bt)return;
@@ -1188,7 +2719,7 @@ function bindInput(){
     downEl.addEventListener('pointercancel',function(){TOUCH_DOWN=false;});
     downEl.addEventListener('pointerleave',function(){TOUCH_DOWN=false;});
   }
-  for(var i=0;i<3;i++){
+  for(var i=0;i<4;i++){
     (function(idx){
       document.getElementById('slot'+idx).addEventListener('pointerdown',function(e){e.preventDefault();selSlot(idx);});
     })(i);
@@ -1196,25 +2727,39 @@ function bindInput(){
   document.getElementById('btnStart').addEventListener('pointerdown',function(e){e.preventDefault();startGame();});
   document.getElementById('btnDex').addEventListener('pointerdown',function(e){e.preventDefault();toggleDex();});
   document.getElementById('dexClose').addEventListener('pointerdown',function(e){e.preventDefault();toggleDex(false);});
+  document.getElementById('portalClose').addEventListener('pointerdown',function(e){e.preventDefault();closePortalPanel();});
+  document.getElementById('btnRestart').addEventListener('pointerdown',function(e){e.preventDefault();fullRestart();});
 }
 function now(){return (typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();}
 function selSlot(i){
   st.slot=i;
-  for(var j=0;j<3;j++){
+  for(var j=0;j<4;j++){
     var el=document.getElementById('slot'+j);
     if(el)el.classList[st.slot===j?'add':'remove']('sel');
   }
 }
 /* ================= 全局状态 ================= */
 var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
-var st={hp:20,maxHp:20,balls:10,inv:[6,6,6],slot:0,dex:[],ldex:[],team:[],active:-1};
+var st={hp:20,maxHp:20,balls:10,inv:[6,6,6,0],slot:0,dex:[],ldex:[],team:[],caughtAll:[],active:-1,portalTarget:null,repCaught:{}};
 var stats={punches:0,deaths:0,zHits:0,booms:0,catches:0,throws:0,kills:0,wildSpawns:0};
 var wilds=[], enemies=[], followers=[], actives=[];
 var enemyTimer=8, wildTimer=4, wildAt=0, nextWildGap=2.2;
+var deadT=0,endOvOpen=false,spawnHoldT=0,dexOvOpen=false;
 /* ================= 野生宝可梦 ================= */
+function findSpecies(name){for(var i=0;i<SPECIES.length;i++)if(SPECIES[i].name===name)return SPECIES[i];return null;}
+function regionPool(){
+  var R=null;
+  for(var i=0;i<REGIONS.length;i++)if(REGIONS[i].id===currentRegion)R=REGIONS[i];
+  if(!R||!R.pool||!R.pool.length)return SPECIES.slice(0,8);
+  var out=[];
+  for(var j=0;j<R.pool.length;j++){var sp=findSpecies(R.pool[j]);if(sp)out.push(sp);}
+  if(!out.length)return SPECIES.slice(0,8);
+  return out;
+}
 function spawnWildAt(x,z){
   if(wilds.length>=8)return null;
-  var sp=SPECIES[Math.floor(Math.random()*SPECIES.length)];
+  var pool=regionPool();
+  var sp=pool[Math.floor(Math.random()*pool.length)];
   var m=newMon(sp);
   var w={name:sp.name,pix:sp.name,x:x,z:z,y:surfaceY(Math.floor(x),Math.floor(z)),hp:m.hp,maxHp:m.maxHp,atk:m.atk,sp:m.sp,type:m.type,moves:m.moves,dir:Math.random()*6.28,turnT:0,hurtT:0,isWild:true};
   wilds.push(w);
@@ -1230,9 +2775,11 @@ function spawnWildNear(){
 function removeWild(w){var i=wilds.indexOf(w);if(i>=0)wilds.splice(i,1);}
 function updateWilds(dt){
   wildTimer-=dt;
-  if(wildTimer<=0){wildTimer=4;if(wilds.length<6)spawnWildNear();}
-  if(grassWalk-wildAt>=nextWildGap&&wilds.length<7){
-    spawnWildNear();wildAt=grassWalk;nextWildGap=2.2+Math.random()*2.2;
+  if(spawnHoldT<=0){
+    if(wildTimer<=0){wildTimer=4;if(wilds.length<6)spawnWildNear();}
+    if(grassWalk-wildAt>=nextWildGap&&wilds.length<7){
+      spawnWildNear();wildAt=grassWalk;nextWildGap=2.2+Math.random()*2.2;
+    }
   }
   for(var i=0;i<wilds.length;i++){
     var w=wilds[i];
@@ -1256,6 +2803,14 @@ function updateWilds(dt){
 /* ================= 僵尸 / 苦力怕 ================= */
 function spawnEnemy(kind,dist){
   if(normalFoes()>=3)return null;
+  var rm=kind?regionMonsterByName(kind):null;
+  if(rm){
+    var ra=Math.random()*Math.PI*2,rdd=(dist==null)?(7+Math.random()*6):dist;
+    var rx=clamp(P.x+Math.cos(ra)*rdd,1,W-1),rz=clamp(P.z+Math.sin(ra)*rdd,1,D-1);
+    var re={kind:'地区怪',pix:rm.name,name:rm.name,type:rm.type,x:rx,z:rz,y:surfaceY(Math.floor(rx),Math.floor(rz)),hp:rm.hp,maxHp:rm.hp,dmg:rm.dmg,spd:rm.spd,fuse:0,hitCd:0,hurtT:0,isFoe:true,isRM:true};
+    enemies.push(re);
+    return re;
+  }
   kind=kind||(Math.random()<0.6?'僵尸':'苦力怕');
   var a=Math.random()*Math.PI*2;
   var dd=(dist==null)?(7+Math.random()*6):dist;
@@ -1267,7 +2822,9 @@ function spawnEnemy(kind,dist){
 function removeEnemy(e){var i=enemies.indexOf(e);if(i>=0)enemies.splice(i,1);}
 function updateEnemies(dt){
   enemyTimer-=dt;
-  if(enemyTimer<=0){enemyTimer=6;if(normalFoes()<2)spawnEnemy();}
+  if(spawnHoldT<=0){
+    if(enemyTimer<=0){enemyTimer=6;if(normalFoes()<2)spawnEnemy(currentRegion==='main'?null:regionMonsterName(currentRegion));}
+  }
   for(var i=enemies.length-1;i>=0;i--){
     var e=enemies[i];
     if(e.isLegend)continue;
@@ -1275,9 +2832,15 @@ function updateEnemies(dt){
     e.hitCd-=dt;
     var dx=P.x-e.x, dz=P.z-e.z, d=Math.sqrt(dx*dx+dz*dz);
     e.y=surfaceY(Math.floor(e.x),Math.floor(e.z));
-    if(e.kind==='僵尸'){
+    if(e.isRM){
+      if(d<10&&d>0.001){e.x+=dx/d*(e.spd||1.6)*dt;e.z+=dz/d*(e.spd||1.6)*dt;}
+      if(d<1.15&&Math.abs(e.y-P.footY)<2.5&&e.hitCd<=0){
+        e.hitCd=1.2;
+        if(P.invuln<=0)hurtPlayer(e.dmg||2,e.name);
+      }
+    } else if(e.kind==='僵尸'){
       if(d<10&&d>0.001){e.x+=dx/d*1.6*dt;e.z+=dz/d*1.6*dt;}
-      if(d<1.15&&e.hitCd<=0){
+      if(d<1.15&&Math.abs(e.y-P.footY)<2.5&&e.hitCd<=0){
         e.hitCd=1.2;
         if(P.invuln<=0){hurtPlayer(2,'僵尸');stats.zHits++;}
       }
@@ -1286,7 +2849,7 @@ function updateEnemies(dt){
         e.fuse-=dt;
         if(e.fuse<=0){explode(e);continue;}
       } else if(d<8&&d>0.001){e.x+=dx/d*1.9*dt;e.z+=dz/d*1.9*dt;}
-      if(d<1.9&&e.fuse<=0){e.fuse=1.5;msg('苦力怕开始闪白了！快跑！');}
+      if(d<1.9&&Math.abs(e.y-P.footY)<2.5&&e.fuse<=0){e.fuse=1.5;msg('苦力怕开始闪白了！快跑！');}
     }
     e.x=clamp(e.x,0.5,W-0.5);e.z=clamp(e.z,0.5,D-0.5);
   }
@@ -1392,15 +2955,17 @@ function updateLshots(dt){
   }
 }
 function updateLegends(dt){
-  if(legendGapT>0){
-    legendGapT-=dt;
-    if(legendGapT<=0){
-      legendGapT=0;
-      spawnLegend(legendGapStage);
+  if(spawnHoldT<=0){
+    if(legendGapT>0){
+      legendGapT-=dt;
+      if(legendGapT<=0){
+        legendGapT=0;
+        spawnLegend(legendGapStage);
+      }
     }
-  }
-  if(legendDone===0&&legendNow<0&&legendGapT<=0&&stats.catches>=10){
-    spawnLegend(0);
+    if(legendDone===0&&legendNow<0&&legendGapT<=0&&stats.catches>=10){
+      spawnLegend(0);
+    }
   }
   for(var i=enemies.length-1;i>=0;i--){
     var e=enemies[i];
@@ -1447,24 +3012,29 @@ function updateLegends(dt){
 function throwBallNow(){
   if(mode!=='world')return;
   if(st.balls<=0){msg('没有精灵球了！挖宝可矿(+2)或打倒僵尸苦力怕(+1)都有！');return;}
-  var best=null, bd=9.1;
-  for(var i=0;i<wilds.length;i++){
-    var w=wilds[i];
-    var dx=w.x-P.x, dz=w.z-P.z;
-    var d=Math.sqrt(dx*dx+dz*dz);
-    if(d<bd){bd=d;best=w;}
-  }
-  for(var j=0;j<enemies.length;j++){
-    var le=enemies[j];
-    if(!le.isLegend)continue;
-    var lx=le.x-P.x, lz=le.z-P.z;
-    var ld=Math.sqrt(lx*lx+lz*lz);
-    if(ld<bd){bd=ld;best=le;}
+  var best=aimCatchable(9.1);
+  if(!best){
+    var bd=9.1;
+    for(var i=0;i<wilds.length;i++){
+      var w=wilds[i];
+      var dx=w.x-P.x, dz=w.z-P.z;
+      var d=Math.sqrt(dx*dx+dz*dz);
+      if(d<bd){bd=d;best=w;}
+    }
+    for(var j=0;j<enemies.length;j++){
+      var le=enemies[j];
+      if(!le.isLegend)continue;
+      var lx=le.x-P.x, lz=le.z-P.z;
+      var ld=Math.sqrt(lx*lx+lz*lz);
+      if(ld<bd){bd=ld;best=le;}
+    }
   }
   if(!best){msg('附近没有野生宝可梦，再走走看！');return;}
   st.balls--;
   stats.throws++;
-  shots.push({x:P.x,y:eyeY()-0.2,z:P.z,wild:best,t:0,dur:Math.max(0.3,bd/14)});
+  var sdx=best.x-P.x, sdz=best.z-P.z;
+  var sdist=Math.sqrt(sdx*sdx+sdz*sdz);
+  shots.push({x:P.x,y:eyeY()-0.2,z:P.z,wild:best,t:0,dur:Math.max(0.3,sdist/14)});
   syncHUD();
 }
 function updateShots(dt){
@@ -1482,7 +3052,10 @@ function resolveCatch(w){
   if(Math.random()<chance){
     stats.catches++;
     if(w.isLegend){removeEnemy(w);addCaught(w);legendCaptured(w.stage);}
-    else{removeWild(w);addCaught(w);}
+    else{
+      removeWild(w);addCaught(w);
+      if(w.isRep){st.repCaught[w.name]=true;msg('地区代表 '+w.name+' 被你收服啦！它不会再刷新了');}
+    }
   } else {
     msg(w.name+' 从球里跳出来了！再扔一次！（现在约'+Math.round(chance*100)+'% 机会）');
   }
@@ -1490,6 +3063,9 @@ function resolveCatch(w){
 }
 /* ================= 队伍（右下角精灵球） ================= */
 function addCaught(w){
+  var crec=null;
+  for(var cri=0;cri<st.caughtAll.length;cri++)if(st.caughtAll[cri].name===w.name){crec=st.caughtAll[cri];break;}
+  if(crec)crec.n++;else st.caughtAll.push({name:w.name,n:1});
   var mon={name:w.name,pix:w.name,type:w.type,hp:w.maxHp,maxHp:w.maxHp,atk:w.atk,sp:w.sp,moves:w.moves};
   if(w.isLegend)mon.isLegend=true;
   if(w.isLegend){
@@ -1498,8 +3074,13 @@ function addCaught(w){
       msg('传说收服！'+w.name+' 加入了传说图鉴！（'+st.ldex.length+'/4）');
     }
   } else if(st.dex.indexOf(w.name)<0){
-    st.dex.push(w.name);
-    msg('图鉴 +1：'+w.name+'！（'+st.dex.length+'/8）');
+    var spc=findSpecies(w.name);
+    if(spc&&spc.noDex){
+      msg('收服了'+w.name+'！它不住 8 格图鉴，快派它上场吧！');
+    } else {
+      st.dex.push(w.name);
+      msg('图鉴 +1：'+w.name+'！（'+st.dex.length+'/8）');
+    }
   }
   if(st.team.length<6){
     st.team.push(mon);
@@ -1515,7 +3096,10 @@ function addCaught(w){
     var old=st.team[wi];
     st.team[wi]=mon;
     if(old.isLegend){if(st.ldex.indexOf(old.name)<0)st.ldex.push(old.name);}
-    else if(st.dex.indexOf(old.name)<0)st.dex.push(old.name);
+    else{
+      var oldsp=findSpecies(old.name);
+      if(!(oldsp&&oldsp.noDex)&&st.dex.indexOf(old.name)<0)st.dex.push(old.name);
+    }
     var rk=actives.indexOf(wi);
     if(rk>=0){actives.splice(rk,1);followers.splice(rk,1);}
     st.active=actives.length?actives[actives.length-1]:-1;
@@ -1678,6 +3262,15 @@ function recallFollower(f){
     }
     f.y=gy3;
   }
+  if(!followerFree(f.x,f.y,f.z)){
+    for(var fa=0;fa<16;fa++){
+      var fa2=fa*0.3927,fr2=1+(fa%4)*0.8;
+      var fx2=clamp(P.x+Math.cos(fa2)*fr2,0.5,W-0.5),fz2=clamp(P.z+Math.sin(fa2)*fr2,0.5,D-0.5);
+      var fy2=P.flying?clamp(P.footY+0.5,1,H-2.5):P.footY;
+      if(followerFree(fx2,fy2,fz2)){f.x=fx2;f.z=fz2;f.y=fy2;break;}
+    }
+    if(!followerFree(f.x,f.y,f.z)){f.x=P.x;f.z=P.z;f.y=P.footY;}
+  }
   f.vy=0;f.target=null;
 }
 function updateFollower(dt){
@@ -1697,16 +3290,18 @@ function updateFollower(dt){
       if(f.farT>=3){recallFollower(f);continue;}
     }else f.farT=0;
     f.lastPd=rpd;
-    if(f.target&&(f.target.hp<=0||enemies.indexOf(f.target)<0))f.target=null;
+    if(!P.flying&&Math.abs((f.y||0)-P.footY)>6){recallFollower(f);continue;}
+    if(f.target&&(f.target.hp<=0||(enemies.indexOf(f.target)<0&&wilds.indexOf(f.target)<0)||(wilds.indexOf(f.target)>=0&&f.target.hp<=1)))f.target=null;
     if(f.target){
       var tdx0=f.target.x-f.x, tdz0=f.target.z-f.z;
-      if(Math.sqrt(tdx0*tdx0+tdz0*tdz0)>3.2)f.target=null;
+      if(Math.sqrt(tdx0*tdx0+tdz0*tdz0)>3.2||Math.abs(f.target.y-f.y)>6)f.target=null;
     }
     if(!f.target){
       var best=null,ubd=3.2;
       for(var i=0;i<enemies.length;i++){
         var e=enemies[i];
         if(e.hp<=0)continue;
+        if(Math.abs(e.y-f.y)>6)continue;
         var ddx=e.x-f.x, ddz=e.z-f.z;
         var dd=Math.sqrt(ddx*ddx+ddz*ddz);
         if(dd>3.2)continue;
@@ -1721,6 +3316,7 @@ function updateFollower(dt){
         for(var i2=0;i2<enemies.length;i2++){
           var e2=enemies[i2];
           if(e2.hp<=0)continue;
+          if(Math.abs(e2.y-f.y)>6)continue;
           var dx2=e2.x-f.x, dz2=e2.z-f.z;
           if(Math.sqrt(dx2*dx2+dz2*dz2)<=3.2)cands.push(e2);
         }
@@ -1728,6 +3324,34 @@ function updateFollower(dt){
           best=cands[0];
           for(var c=1;c<cands.length;c++){if(cands[c].hp<best.hp)best=cands[c];}
         }
+      }
+      if(!best){
+        var bestW=null,ubdW=3.2;
+        for(var i3=0;i3<wilds.length;i3++){
+          var w3=wilds[i3];
+          if(w3.hp<=1)continue;
+          if(Math.abs(w3.y-f.y)>6)continue;
+          var wdx=w3.x-f.x,wdz=w3.z-f.z;
+          var wd=Math.sqrt(wdx*wdx+wdz*wdz);
+          if(wd>3.2)continue;
+          var wlocked=false;
+          for(var m3=0;m3<followers.length;m3++){
+            if(m3!==k&&followers[m3].target===w3){wlocked=true;break;}
+          }
+          if(!wlocked&&wd<ubdW){ubdW=wd;bestW=w3;}
+        }
+        if(!bestW){
+          var wcands=[];
+          for(var i4=0;i4<wilds.length;i4++){
+            var w4=wilds[i4];
+            if(w4.hp<=1)continue;
+            if(Math.abs(w4.y-f.y)>6)continue;
+            var wdx2=w4.x-f.x,wdz2=w4.z-f.z;
+            if(Math.sqrt(wdx2*wdx2+wdz2*wdz2)<=3.2)wcands.push(w4);
+          }
+          if(wcands.length){bestW=wcands[0];for(var c2=1;c2<wcands.length;c2++){if(wcands[c2].hp<bestW.hp)bestW=wcands[c2];}}
+        }
+        best=bestW;
       }
       f.target=best;
     }
@@ -1752,16 +3376,24 @@ function updateFollower(dt){
         if(f.wa!=null){mdx=Math.cos(f.wa);mdz=Math.sin(f.wa);spd=1.1;}
       }
     }
+    var bfx0=f.x,bfz0=f.z;
     if(mdx||mdz)moveFollower(f,mdx*spd*dt,mdz*spd*dt);
+    if(mdx||mdz){
+      var mvdx=f.x-bfx0,mvdz=f.z-bfz0,want=spd*dt;
+      if(mvdx*mvdx+mvdz*mvdz<want*want*0.0625){f.stuckT=(f.stuckT||0)+dt;if(f.stuckT>=2.5){f.stuckT=0;recallFollower(f);continue;}}
+      else f.stuckT=0;
+    }
     dropFollower(f,dt);
     f.atkT-=dt;
     if(f.atkT>0||!f.target)continue;
-    if(f.target.hp<=0||enemies.indexOf(f.target)<0){f.target=null;continue;}
+    if(f.target.hp<=0||(enemies.indexOf(f.target)<0&&wilds.indexOf(f.target)<0)||(wilds.indexOf(f.target)>=0&&f.target.hp<=1)){f.target=null;continue;}
     var foe=f.target;
+    if(Math.abs(foe.y-f.y)>6){f.target=null;continue;}
     f.atkT=0.8;
-    f.atks++;
     var mv=pickMove(f.mon,foe);
     var dmg=Math.max(1,Math.round((mv?mv.k:0.8)*f.mon.atk*0.55));
+    if(wilds.indexOf(foe)>=0){dmg=Math.min(dmg,foe.hp-1);if(dmg<1){f.target=null;continue;}}
+    f.atks++;
     foe.hp-=dmg;
     foe.hurtT=0.3;
     floats.push({x:foe.x,y:foe.y+1.6,z:foe.z,txt:'-'+dmg,col:'#ffe066',life:0.9});
@@ -1791,7 +3423,7 @@ function syncHUD(){
   var ht=document.getElementById('hpTxt');if(ht)ht.textContent=st.hp+'/'+st.maxHp;
   var bp=document.getElementById('ballPill');if(bp)bp.textContent='球 ×'+st.balls;
   var bt=document.getElementById('btnThrow');if(bt)bt.textContent='扔球 ×'+st.balls;
-  for(var i=0;i<3;i++){var c=document.getElementById('cnt'+i);if(c)c.textContent=st.inv[i];}
+  for(var i=0;i<4;i++){var c=document.getElementById('cnt'+i);if(c)c.textContent=st.inv[i];}
   var bd=document.getElementById('btnDex');if(bd)bd.textContent='图鉴 '+st.dex.length+'/8';
 }
 function rebuildTeamBar(){
@@ -1817,10 +3449,9 @@ function rebuildTeamBar(){
 function toggleDex(force){
   var ov=document.getElementById('dexOv');
   if(!ov)return;
-  var hidden=ov.classList.contains('hide');
-  var show=(force==null)?hidden:force;
-  if(show){buildDexGrid();ov.classList.remove('hide');}
-  else ov.classList.add('hide');
+  var show=(force==null)?!dexOvOpen:force;
+  if(show){buildDexGrid();ov.classList.remove('hide');look=null;dexOvOpen=true;}
+  else{ov.classList.add('hide');dexOvOpen=false;}
 }
 function buildDexGrid(){
   var g=document.getElementById('dexGrid');
@@ -1828,6 +3459,7 @@ function buildDexGrid(){
   g.innerHTML='';
   for(var i=0;i<SPECIES.length;i++){
     var sp=SPECIES[i];
+    if(sp.noDex)continue;
     var cell=document.createElement('div');cell.className='dexCell';
     var c=document.createElement('canvas');c.width=48;c.height=48;
     var cc=c.getContext('2d');
@@ -1852,6 +3484,37 @@ function buildDexGrid(){
       g.appendChild(lcell);
     }
   }
+  buildCaughtGrid();
+}
+function buildCaughtGrid(){
+  var g=document.getElementById('caughtGrid');
+  if(!g)return;
+  g.innerHTML='';
+  if(!st.caughtAll.length){
+    var tip=document.createElement('div');
+    tip.style.cssText='color:#8a7a5a;font-size:15px;padding:6px 2px';
+    tip.textContent='还没有收服记录，去抓一只宝可梦吧！';
+    g.appendChild(tip);
+    return;
+  }
+  for(var i=0;i<st.caughtAll.length;i++){
+    var rec=st.caughtAll[i];
+    var cell=document.createElement('div');cell.className='dexCell';
+    var c=document.createElement('canvas');c.width=48;c.height=48;
+    var cc=c.getContext('2d');
+    drawBallPix(cc);
+    var s=document.createElement('span');
+    s.textContent=rec.name+' ×'+rec.n;
+    cell.appendChild(c);cell.appendChild(s);
+    g.appendChild(cell);
+  }
+}
+function drawBallPix(cc){
+  cc.fillStyle='#222';cc.fillRect(6,6,36,36);
+  cc.fillStyle='#e63946';cc.fillRect(9,9,30,13);
+  cc.fillStyle='#fff';cc.fillRect(9,26,30,13);
+  cc.fillStyle='#222';cc.fillRect(9,22,30,4);
+  cc.fillStyle='#ccc';cc.fillRect(20,19,8,10);
 }
 /* ================= 开始 / 主循环 ================= */
 function startGame(){
@@ -1874,6 +3537,7 @@ function step(dt){
   if(P.invuln>0)P.invuln-=dt;
   if(mode==='world'){
     updatePlayer(dt);
+    updatePortal(dt);
     updateWilds(dt);
     updateEnemies(dt);
     updateLegends(dt);
@@ -1881,6 +3545,13 @@ function step(dt){
     updateFollower(dt);
     updateParts(dt);
   updateFloats(dt);
+  if(!endOvOpen&&!dexOvOpen&&!portalOvOpen){
+    if(enemies.length===0&&wilds.length===0&&legendGapT<=0){
+      deadT+=dt;
+      if(deadT>=8-1e-6)showEndPanel();
+    } else deadT=0;
+  }
+  if(spawnHoldT>0)spawnHoldT-=dt;
   } else {
     updateParts(dt);
   }
@@ -1892,6 +3563,304 @@ function frame(t){
   step(dt);
   render();
 }
+/* ================= 地区与传送门 ================= */
+var REGIONS=[
+ {id:'main',name:'主世界',col:'#6ebe50',pool:null,rep:null},
+ {id:'normal',name:'普通地区',col:'#c8a97a',pool:['小拉达','胖丁'],rep:'卡比兽'},
+ {id:'fire',name:'火地区',col:'#ff8a3d',pool:['小火龙','六尾','小火马'],rep:'喷火龙'},
+ {id:'water',name:'水地区',col:'#5aa7f0',pool:['杰尼龟','鲤鱼王','可达鸭'],rep:'暴鲤龙'},
+ {id:'grass',name:'草地区',col:'#7ec850',pool:['妙蛙种子','走路草'],rep:'妙蛙花'},
+ {id:'electric',name:'电地区',col:'#ffd93b',pool:['皮卡丘','小磁怪','霹雳电球'],rep:'雷丘'},
+ {id:'ice',name:'冰地区',col:'#bfe9ff',pool:['海豹球','冰鼠'],rep:'拉普拉斯'},
+ {id:'fighting',name:'格斗地区',col:'#e63946',pool:['猴怪','腕力'],rep:'怪力'},
+ {id:'poison',name:'毒地区',col:'#b9a0d8',pool:['超音蝠','瓦斯弹'],rep:'双弹瓦斯'},
+ {id:'ground',name:'地面地区',col:'#d8b98a',pool:['穿山鼠','地鼠'],rep:'独角犀牛'},
+ {id:'flying',name:'飞行地区',col:'#79b06a',pool:['波波','烈雀'],rep:'比雕'},
+ {id:'psychic',name:'超能地区',col:'#ffa8c5',pool:['素利普','果然翁','蛋蛋'],rep:'胡地'},
+ {id:'bug',name:'虫地区',col:'#8ee08a',pool:['绿毛虫','毛球'],rep:'巴大蝶'},
+ {id:'rock',name:'岩石地区',col:'#96774a',pool:['小拳石','朝北鼻'],rep:'班吉拉'},
+ {id:'ghost',name:'幽灵地区',col:'#5d4a8c',pool:['鬼斯','飘浮气球'],rep:'耿鬼'},
+ {id:'dragon',name:'龙地区',col:'#7b6cff',pool:['迷你龙','圆陆鲨'],rep:'暴飞龙'},
+ {id:'dark',name:'恶地区',col:'#417a72',pool:['土狼犬','索罗亚'],rep:'月亮伊布'},
+ {id:'steel',name:'钢地区',col:'#8a8a92',pool:['小磁怪','可可多拉'],rep:'巨金怪'},
+ {id:'fairy',name:'妖精地区',col:'#ffa8c5',pool:['皮皮','大嘴娃'],rep:'仙子伊布'},
+ {id:'nether',name:'下界',col:'#d95f1e',pool:['灯火灵','小火马'],rep:'水晶灯'},
+ {id:'end',name:'末地',col:'#2c6e31',pool:['多龙'],rep:'三头龙'}
+];
+/* ================= 地区僵尸怪（一套僵尸骨架，按地区换色） ================= */
+var REGION_MONSTERS={
+ normal:{name:'原野僵尸',type:'普通',hp:24,dmg:2,spd:1.5},
+ fire:{name:'烈焰僵尸',type:'火',hp:30,dmg:2,spd:1.6},
+ water:{name:'流水僵尸',type:'水',hp:30,dmg:2,spd:1.6},
+ grass:{name:'草原僵尸',type:'草',hp:24,dmg:2,spd:1.5},
+ electric:{name:'闪电僵尸',type:'电',hp:30,dmg:2,spd:1.6},
+ ice:{name:'寒冰僵尸',type:'冰',hp:30,dmg:2,spd:1.6},
+ fighting:{name:'格斗僵尸',type:'格斗',hp:30,dmg:2,spd:1.6},
+ poison:{name:'毒液僵尸',type:'毒',hp:30,dmg:2,spd:1.6},
+ ground:{name:'沙土僵尸',type:'地面',hp:30,dmg:2,spd:1.6},
+ flying:{name:'翎羽僵尸',type:'飞行',hp:24,dmg:2,spd:1.5},
+ psychic:{name:'超能僵尸',type:'超能',hp:30,dmg:2,spd:1.6},
+ bug:{name:'虫虫僵尸',type:'虫',hp:24,dmg:2,spd:1.5},
+ rock:{name:'岩石僵尸',type:'岩石',hp:30,dmg:2,spd:1.6},
+ ghost:{name:'幽灵僵尸',type:'幽灵',hp:36,dmg:3,spd:1.7},
+ dragon:{name:'龙之僵尸',type:'龙',hp:36,dmg:3,spd:1.7},
+ dark:{name:'黑暗僵尸',type:'恶',hp:36,dmg:3,spd:1.7},
+ steel:{name:'钢铁僵尸',type:'钢',hp:36,dmg:3,spd:1.7},
+ fairy:{name:'妖精僵尸',type:'妖精',hp:24,dmg:2,spd:1.5},
+ nether:{name:'下界僵尸',type:'火',hp:44,dmg:3,spd:1.8},
+ end:{name:'末影僵尸',type:'龙',hp:50,dmg:4,spd:1.8},
+};
+function regionMonsterName(rid){var m=REGION_MONSTERS[rid];return m?m.name:null;}
+function regionMonsterByName(name){for(var k in REGION_MONSTERS){if(REGION_MONSTERS[k].name===name)return REGION_MONSTERS[k];}return null;}
+
+var currentRegion='main';
+var regionSnaps={}, repSpawned={}, lastPortalFrame=null, portalCd=0, portalOvOpen=false, portalLeft=false;
+function regionById(id){for(var i=0;i<REGIONS.length;i++)if(REGIONS[i].id===id)return REGIONS[i];return null;}
+function regionSeed(id){var n=0;for(var i=0;i<REGIONS.length;i++)if(REGIONS[i].id===id)n=i;return 100+n*17;}
+function detectPortal(){
+  var px=Math.floor(P.x),pz=Math.floor(P.z),py=Math.floor(P.footY);
+  if(py<1||py>H-4)return null;
+  if(solidAt(px,py,pz)||solidAt(px,py+1,pz))return null;
+  for(var axis=0;axis<2;axis++){
+    var sx=axis===0?1:0, sz=axis===0?0:1;
+    var lc=0,rc=0,lhi=false,rhi=false;
+    for(var yy=py-1;yy<=py+4;yy++){
+      if(get(px-sx,yy,pz-sz)===OBSIDIAN){lc++;if(yy>=py+2)lhi=true;}
+      if(get(px+sx,yy,pz+sz)===OBSIDIAN){rc++;if(yy>=py+2)rhi=true;}
+    }
+    if(lc>=2&&rc>=2&&(get(px,py+3,pz)===OBSIDIAN||(lhi&&rhi)))return{x:px,y:py,z:pz,axis:axis};
+  }
+  return null;
+}
+function updatePortal(dt){
+  if(portalCd>0)portalCd-=dt;
+  if(st.inv[3]>(st.obsMax||0))st.obsMax=st.inv[3];
+  var fr=detectPortal();
+  lastPortalFrame=fr;
+  if(!fr){
+    portalLeft=true;
+    if(st.inv[3]<10&&currentRegion==='main'&&portalCd<=0){portalCd=8;msg('方块还不够，继续挖一些（'+st.inv[3]+'/10）');}
+    return;
+  }
+  if(st.portalTarget){
+    if(portalLeft){
+      var tgt=st.portalTarget;
+      st.portalTarget=null;
+      teleportRegion(tgt);
+    }
+    return;
+  }
+  if(!portalOvOpen)openPortalPanel();
+}
+function openPortalPanel(){
+  var ov=document.getElementById('portalOv');
+  if(!ov)return;
+  buildPortalGrid();
+  ov.classList.remove('hide');
+  look=null;
+  portalOvOpen=true;
+}
+function closePortalPanel(){
+  var ov=document.getElementById('portalOv');
+  if(ov)ov.classList.add('hide');
+  portalOvOpen=false;
+}
+function showEndPanel(){
+  if(endOvOpen)return;
+  endOvOpen=true;
+  var ov=document.getElementById('endOv');
+  if(ov)ov.classList.remove('hide');
+  var t=document.getElementById('endTitle');
+  if(t)t.textContent='游戏结束';
+  var x=document.getElementById('endTxt');
+  if(x)x.textContent='场上没有敌人，也没有野生宝可梦可抓了，这次冒险就到这里！按 R 键或点「重新开始」，一个全新的世界在等你！';
+  look=null;
+}
+function closeEndPanel(){
+  var ov=document.getElementById('endOv');
+  if(ov)ov.classList.add('hide');
+  endOvOpen=false;
+}
+function fullRestart(){
+  closeEndPanel();
+  var dov=document.getElementById('dexOv');
+  if(dov)dov.classList.add('hide');
+  dexOvOpen=false;
+  var pov=document.getElementById('portalOv');
+  if(pov)pov.classList.add('hide');
+  portalOvOpen=false;
+  generate();
+  findSpawn();
+  st.hp=st.maxHp;st.balls=10;st.inv=[6,6,6,0];st.slot=0;
+  st.dex=[];st.ldex=[];st.team=[];st.caughtAll=[];st.active=-1;st.portalTarget=null;st.repCaught={};
+  stats.punches=0;stats.deaths=0;stats.zHits=0;stats.booms=0;stats.catches=0;stats.throws=0;stats.kills=0;stats.wildSpawns=0;
+  wilds.length=0;enemies.length=0;followers.length=0;actives.length=0;shots.length=0;lshots.length=0;parts.length=0;floats.length=0;
+  legendNow=-1;legendDone=0;legendGapT=0;legendGapKind=0;legendGapStage=0;
+  currentRegion='main';
+  regionSnaps={};repSpawned={};lastPortalFrame=null;
+  P.x=spawnX;P.z=spawnZ;P.yaw=0.6;P.pitch=-0.1;P.vy=0;P.onGround=true;P.flying=false;P.invuln=0;
+  enemyTimer=8;wildTimer=4;wildAt=0;nextWildGap=2.2;
+  deadT=0;spawnHoldT=0;
+  mode='world';
+  st.team.push(newMon(SPECIES[7]));
+  for(var i=0;i<3;i++){
+    var a=Math.random()*6.28, dd=5+Math.random()*4;
+    spawnWildAt(clamp(spawnX+Math.cos(a)*dd,1,W-1),clamp(spawnZ+Math.sin(a)*dd,1,D-1));
+  }
+  sendOut(0);
+  syncHUD();rebuildTeamBar();
+  msg('重新开始！新的世界、新的冒险！');
+}
+function buildPortalGrid(){
+  var g=document.getElementById('portalGrid');
+  if(!g)return;
+  g.innerHTML='';
+  for(var i=0;i<REGIONS.length;i++){
+    var R=REGIONS[i];
+    if(R.id===currentRegion)continue;
+    (function(rg){
+      var b=document.createElement('button');
+      b.className='preg';
+      var dot=document.createElement('span');dot.className='pdot';dot.style.background=rg.col;
+      var tx=document.createElement('span');tx.textContent=rg.name;
+      b.appendChild(dot);b.appendChild(tx);
+      b.addEventListener('pointerdown',function(ev){ev.preventDefault();choosePortalDest(rg.id);});
+      g.appendChild(b);
+    })(R);
+  }
+}
+function choosePortalDest(id){
+  st.portalTarget=id;
+  closePortalPanel();
+  portalLeft=false;
+  var R=regionById(id);
+  msg('传送门准备好了！走出去再走进门中间，就可以去'+(R?R.name:id)+'啦！');
+}
+function buildPortalAt(x,y,z,axis){
+  for(var yy=y;yy<=y+2;yy++){
+    for(var w2=-1;w2<=1;w2++){
+      var cx=axis===0?x+w2:x, cz=axis===0?z:z+w2;
+      set(cx,yy,cz,AIR);
+    }
+  }
+  for(var yy2=y;yy2<=y+3;yy2++){
+    if(axis===0){set(x-1,yy2,z,OBSIDIAN);set(x+1,yy2,z,OBSIDIAN);}
+    else{set(x,yy2,z-1,OBSIDIAN);set(x,yy2,z+1,OBSIDIAN);}
+  }
+  set(x,y+3,z,OBSIDIAN);
+  return true;
+}
+function guideFrameCells(){
+  if(!(st.inv[3]>=10||(st.obsMax||0)>=10)||currentRegion!=='main')return null;
+  var fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
+  var bx=clamp(Math.floor(P.x+fx*3.5),1,W-2),bz=clamp(Math.floor(P.z+fz*3.5),1,D-2);
+  var by=clamp(Math.floor(P.footY),1,H-5);
+  var axis=Math.abs(fx)>=Math.abs(fz)?0:1;
+  var cells=[];
+  for(var yy=by;yy<=by+3;yy++){
+    if(axis===0){cells.push({x:bx-1,y:yy,z:bz});cells.push({x:bx+1,y:yy,z:bz});}
+    else{cells.push({x:bx,y:yy,z:bz-1});cells.push({x:bx,y:yy,z:bz+1});}
+  }
+  cells.push({x:bx,y:by+3,z:bz});
+  return {cells:cells,x:bx,y:by,z:bz,axis:axis};
+}
+function guideFrameVisible(){return !!guideFrameCells();}
+function guideFramePos(){var g=guideFrameCells();return g?{x:g.x,y:g.y,z:g.z,axis:g.axis}:null;}
+function drawGuideFrame(){
+  var g=guideFrameCells();
+  if(!g)return;
+  var GV=[[0,0,0],[1,0,0],[1,0,1],[0,0,1],[0,1,0],[1,1,0],[1,1,1],[0,1,1]];
+  var GE=[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  ctx.save();
+  ctx.strokeStyle='rgba(255,255,255,.75)';
+  ctx.lineWidth=2;
+  ctx.setLineDash([7,5]);
+  for(var ci2=0;ci2<g.cells.length;ci2++){
+    var cc=g.cells[ci2];
+    for(var ei=0;ei<GE.length;ei++){
+      var va=GV[GE[ei][0]],vb=GV[GE[ei][1]];
+      var ca=camSpace(cc.x+va[0],cc.y+va[1],cc.z+va[2]);
+      var cb=camSpace(cc.x+vb[0],cc.y+vb[1],cc.z+vb[2]);
+      if(ca.z<0.25||cb.z<0.25)continue;
+      var pa=projPt(ca),pb=projPt(cb);
+      ctx.beginPath();ctx.moveTo(pa.x,pa.y);ctx.lineTo(pb.x,pb.y);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function spawnRep(id){
+  var R=regionById(id);
+  if(!R||!R.rep)return;
+  if(repSpawned[id])return;
+  if(st.repCaught[R.rep])return;
+  var sp=findSpecies(R.rep);
+  if(!sp)return;
+  repSpawned[id]=true;
+  var a=Math.random()*6.28, dd=7+Math.random()*5;
+  var x=clamp(P.x+Math.cos(a)*dd,2,W-2), z=clamp(P.z+Math.sin(a)*dd,2,D-2);
+  var m=newMon(sp);
+  wilds.push({name:sp.name,pix:sp.name,x:x,z:z,y:surfaceY(Math.floor(x),Math.floor(z)),hp:m.hp,maxHp:m.maxHp,atk:m.atk,sp:m.sp,type:m.type,moves:m.moves,dir:Math.random()*6.28,turnT:0,hurtT:0,isWild:true,isRep:true});
+  stats.wildSpawns++;
+  msg('代表宝可梦 '+sp.name+' 出现了！打它几下再扔球，更容易收服！');
+}
+function teleportRegion(id){
+  var R=regionById(id);
+  if(!R){msg('没有这个地方……');return;}
+  if(id===currentRegion){msg('你已经在这里啦！');return;}
+  regionSnaps[currentRegion]={world:new Uint8Array(world),p:{x:P.x,z:P.z,footY:P.footY,yaw:P.yaw,pitch:P.pitch},spawn:{x:spawnX,z:spawnZ}};
+  wilds.length=0;enemies.length=0;lshots.length=0;shots.length=0;parts.length=0;floats.length=0;
+  if(legendNow>=0&&legendGapT<=0){legendGapKind=2;legendGapStage=legendNow;legendGapT=3;legendNow=-1;}
+  currentRegion=id;
+  var snap=regionSnaps[id];
+  if(snap){
+    world.set(snap.world);
+    P.x=snap.p.x;P.z=snap.p.z;P.footY=snap.p.footY;P.yaw=snap.p.yaw;P.pitch=snap.p.pitch;
+    spawnX=snap.spawn.x;spawnZ=snap.spawn.z;
+  } else {
+    generate(regionSeed(id));
+    findSpawn();
+  }
+  P.vy=0;P.onGround=true;P.flying=false;P.invuln=2;stuckT=0;grassWalk=0;
+  for(var fi=0;fi<followers.length;fi++){
+    var fAng=P.yaw+Math.PI+(fi-2.5)*0.55, fRad=1.3+(fi%3)*0.7;
+    var fx0=clamp(P.x-Math.cos(fAng)*fRad,0.5,W-0.5), fz0=clamp(P.z-Math.sin(fAng)*fRad,0.5,D-0.5);
+    for(var tr=0;tr<6;tr++){
+      var tooC=false;
+      for(var q0=0;q0<followers.length;q0++){
+        if(q0===fi)continue;
+        var qdx0=fx0-followers[q0].x, qdz0=fz0-followers[q0].z;
+        if(qdx0*qdx0+qdz0*qdz0<0.64){tooC=true;break;}
+      }
+      if(!tooC)break;
+      fAng+=0.7;
+      fx0=clamp(P.x-Math.cos(fAng)*fRad,0.5,W-0.5);fz0=clamp(P.z-Math.sin(fAng)*fRad,0.5,D-0.5);
+    }
+    followers[fi].x=fx0;followers[fi].z=fz0;followers[fi].y=P.footY;
+  }
+  for(var p1=0;p1<followers.length;p1++)for(var p2=p1+1;p2<followers.length;p2++){
+    var ddx=followers[p1].x-followers[p2].x, ddz=followers[p1].z-followers[p2].z;
+    var dd2=ddx*ddx+ddz*ddz;
+    if(dd2<0.64){
+      var d0=Math.sqrt(dd2)||0.01, push=(0.85-d0)/2, ux=ddx/d0, uz=ddz/d0;
+      followers[p1].x=clamp(followers[p1].x+ux*push,0.3,W-0.3);followers[p1].z=clamp(followers[p1].z+uz*push,0.3,D-0.3);
+      followers[p2].x=clamp(followers[p2].x-ux*push,0.3,W-0.3);followers[p2].z=clamp(followers[p2].z-uz*push,0.3,D-0.3);
+    }
+  }
+  for(var fs2=0;fs2<followers.length;fs2++){if(!followerFree(followers[fs2].x,followers[fs2].y,followers[fs2].z))recallFollower(followers[fs2]);}
+  look=null;
+  repSpawned[id]=false;
+  wildTimer=4;wildAt=0;nextWildGap=2.2;enemyTimer=8;
+  for(var i2=0;i2<3;i2++){
+    var a2=Math.random()*6.28, dd2b=5+Math.random()*4;
+    spawnWildAt(clamp(P.x+Math.cos(a2)*dd2b,1,W-1),clamp(P.z+Math.sin(a2)*dd2b,1,D-1));
+  }
+  spawnRep(id);
+  var rmN0=regionMonsterName(id);
+  if(rmN0){for(var rmI=0;rmI<2;rmI++)spawnEnemy(rmN0);}
+  msg('来到'+R.name+'！'+(R.rep?'地区代表宝可梦等着被你收服！':''));
+  syncHUD();
+}
+
 /* ================= 测试钩子 ================= */
 window.__game={
   step:step, render:render,
@@ -1900,6 +3869,7 @@ window.__game={
   world:{get:get,set:set,surfaceY:surfaceY,W:W,H:H,D:D},
   enemies:function(){return enemies;},
   wilds:function(){return wilds;},
+  floats:function(){return floats;},
   follower:function(){return followers.length?followers[0]:null;},
   followers:function(){return followers;},
   activeList:function(){return actives.slice();},
@@ -1938,7 +3908,26 @@ window.__game={
   legends:function(){return LEGENDS;},
   legendState:function(){return {now:legendNow,done:legendDone,gapT:legendGapT,gapKind:legendGapKind,gapStage:legendGapStage,ldex:st.ldex.slice()};},
   lshots:function(){return lshots;},
-  spawnLegend:spawnLegend
+  spawnLegend:spawnLegend,
+  regions:function(){return REGIONS;},
+  region:function(){return currentRegion;},
+  portalState:function(){return {region:currentRegion,obs:st.inv[3],target:st.portalTarget||null,frame:lastPortalFrame,panel:portalOvOpen};},
+  detectPortal:detectPortal,
+  buildPortal:buildPortalAt,
+  gotoRegion:teleportRegion,
+  openPortal:openPortalPanel,
+  closePortal:closePortalPanel,
+  portalChoose:function(id){choosePortalDest(id);},
+  regionMonsters:function(){return REGION_MONSTERS;},
+  spawnRegionMonster:function(rid){return spawnEnemy(regionMonsterName(rid||currentRegion));},
+  regionMonsterCount:function(){var n=0;for(var i=0;i<enemies.length;i++)if(enemies[i].isRM)n++;return n;},
+  regionMonsterPix:function(name){return PIX[name]||null;},
+  guideFrameVisible:function(){return !!guideFrameCells();},
+  guideFramePos:function(){var g=guideFrameCells();return g?{x:g.x,y:g.y,z:g.z,axis:g.axis}:null;},
+  guideFrameCells:function(){var g=guideFrameCells();return g?g.cells.map(function(c){return {x:c.x,y:c.y,z:c.z};}):null;}
+  ,endState:function(){return {open:endOvOpen,deadT:deadT,hold:spawnHoldT};}
+  ,holdSpawns:function(sec){spawnHoldT=sec;}
+  ,restart:fullRestart
 };
 /* ================= 启动 ================= */
 function init(){
