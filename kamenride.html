@@ -209,6 +209,8 @@ var CFG={
   allyCount:2,allyHp:60,allyDmg:6,allyAtkCd:1.0,allySpeed:2.4,allyRange:1.5,
   playerHp:100,playerSpeed:8,respawnTime:2.5,respawnInvuln:1.5,// 第32批：阳阳「把速度提到最快」——玩家移动 3.4→8（约2.35倍）；敌人/队友/弹速一律不动，改了是改难度
   revives:{player:8,mate:2,foe:1},exCd:6,uCd:5,cloneMax:3,cloneLife:6,cloneHp:24,ohmaSummon:6,
+  // 第33批「魔王领域」（逢魔时王 魔王形态专属）：红色能量罩。domainT 持续 6 秒 == CFG.exCd 6 秒，理论上可无缝不断（阳阳要罩子一直在），exCd 一个字没改。
+  domainR:5,domainT:6,domainFoeK:0.5,domainAllyK:1.5,
   atkRange:1.7,atkClose:0.95,atkDot:0.3,
   projSpeed:9,projLife:1.1,projR:0.7,
   beamLen:8,beamHalfW:0.7,beamDur:0.22,
@@ -562,6 +564,10 @@ function inArc(a,b,range,dotMin){
   return ((dx/d)*a.face.x+(dy/d)*a.face.y)>=dot;
 }
 function hurt(t,dmg,src){
+  // 第33批「魔王领域」：按「攻击者此刻站的位置」判定增减伤，罩外一律原值。
+  // 刻意不复用下面 atkUpT 的 src===player 判定——那条队友吃不到。分身/召唤体出手时 src 传的就是 player，
+  // 它们本来就贴着玩家走，所以按 src 位置判定天然成立。放在最前面，好让分身/召唤体作为受击方也吃到减半。
+  dmg=domainScale(dmg,src);
   if(t&&t.__clone){hurtClone(t,dmg);return;}
   if(t&&t.__summon){hurtSummon(t,dmg);return;}
   if(!alive(t))return;
@@ -598,6 +604,14 @@ function hurt(t,dmg,src){
   }
 }
 function addFloat(x,y,txt,col){floats.push({x:x,y:y,txt:txt,col:col,t:0,dur:0.9});}
+// 魔王领域（第33批）：罩内敌人出手 x0.5、罩内我方出手 x1.5。罩跟着玩家走，所以玩家自己一定在罩内。
+function domainScale(dmg,src){
+  if(!player||!(player.domainT>0)||!src||src.x===undefined)return dmg;
+  var dx=src.x-player.x,dy=src.y-player.y,r=player.domainR||CFG.domainR;
+  if(dx*dx+dy*dy>r*r)return dmg;
+  if(src.side==='E')return Math.max(1,Math.round(dmg*CFG.domainFoeK));
+  return Math.max(1,Math.round(dmg*CFG.domainAllyK));
+}
 function burst(x,y,col,n){
   for(var i=0;i<n;i++){var a=Math.random()*6.283,s=Math.random()*2.5+0.8;
     parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,life:0.35+Math.random()*0.3,col:col});}
@@ -908,9 +922,14 @@ function runEx(tpl,f){
     player.spdUpT=6;
     fxs.push({type:'formflash',x:player.x,y:player.y,col:'#7dff8a',t:0,dur:0.5});
   }else if(tpl==='slow'){
+    // 第33批：魔王领域——除原有冰缓外，再起一个跟着人走的红色能量罩（罩内敌人攻击减半、我方攻击 x1.5）。
+    player.domainT=CFG.domainT;
+    player.domainR=CFG.domainR;
     fxs.push({type:'ring',x:player.x,y:player.y,r:5,t:0,dur:0.4,col:'#74b9ff'});
+    fxs.push({type:'ring',x:player.x,y:player.y,r:player.domainR,t:0,dur:0.55,col:'#e53935'});
     var slowN=0;
     spCorridor(5,-1,function(e){slowN++;e.slowT=Math.max(e.slowT||0,3);});
+    msg('魔王领域展开！罩内敌人攻击减半、我方攻击 x1.5（'+CFG.domainT+' 秒）');
     if(!slowN)msg('附近没有敌人，冰缓扑空了');
   }else if(tpl==='heal'){
     player.hp=Math.min(player.maxHp,player.hp+25);
@@ -1073,8 +1092,14 @@ function updateKick(u,dt){
     u.x=k.sx+(k.tx-k.sx)*p;u.y=k.sy+(k.ty-k.sy)*p;
     if(p>=1){
       k.phase='kick';k.t=0;
-      if(k.target&&alive(k.target)){hurt(k.target,f.spDmg,player);burst(k.target.x,k.target.y,'#ffd23a',10);}
-      if(k.st){spStatus(k.target,k.st);if(k.st.knockback){var kbx=k.target.x-player.x,kby=k.target.y-player.y,kbd=Math.sqrt(kbx*kbx+kby*kby)||1;tryStep(k.target,kbx/kbd*k.st.knockback*0.35,kby/kbd*k.st.knockback*0.35);}}
+      // 第33批修死机：飞踢落空时 k.target 是 null（spDash/spKick/diveKickU 找不到敌人都写 target:null），
+      // 原来击退那行在 if(k.st) 里直接读 k.target.x，null 就抛 TypeError。fuzz 探针第 815 帧实测崩在这里。
+      // 现在把命中的伤害/状态/击退统一收进同一个「有活目标」判定，落空就整段跳过，招式照样飞完。
+      if(k.target&&alive(k.target)){
+        hurt(k.target,f.spDmg,player);burst(k.target.x,k.target.y,'#ffd23a',10);
+        if(k.st){spStatus(k.target,k.st);
+          if(k.st.knockback){var kbx=k.target.x-player.x,kby=k.target.y-player.y,kbd=Math.sqrt(kbx*kbx+kby*kby)||1;tryStep(k.target,kbx/kbd*k.st.knockback*0.35,kby/kbd*k.st.knockback*0.35);}}
+      }
       fxs.push({type:'fry',x:u.x,y:u.y,t:0,dur:0.5});
       damageTreesInRadius(u.x,u.y,1.2);
       if(f.spSweep!=null&&f.spSweepR!=null){
@@ -1216,6 +1241,7 @@ VIEW.cam.x=player.x;VIEW.cam.y=player.y;VIEW.cam.h=(player.elev||0)/VIEW.ZH;upda
   if(player.uCd>0)player.uCd-=dt;
   if(player.atkUpT>0)player.atkUpT-=dt;
   if(player.spdUpT>0)player.spdUpT-=dt;
+  if(player.domainT>0)player.domainT-=dt;
   if(player.shieldT>0)player.shieldT-=dt;
   if(player.reflectT>0)player.reflectT-=dt;
   if(player.dead){
@@ -1375,6 +1401,37 @@ function drawSkirtTile(x,y,vca,vsa){
     quad4(VIEW.pj(ec[0][0],ec[0][1],h),VIEW.pj(ec[1][0],ec[1][1],h),VIEW.pj(ec[1][0],ec[1][1],hn),VIEW.pj(ec[0][0],ec[0][1],hn),shade(col,shd));
   }
   quad4(VIEW.pj(x,y,h),VIEW.pj(x+1,y,h),VIEW.pj(x+1,y+1,h),VIEW.pj(x,y+1,h),col);
+}
+// 第33批「魔王领域」：红色能量罩——从玩家头顶起、贴地铺开的一圈；边缘发亮、内部半透明红，
+// 跟着玩家走，最后一秒渐隐。整块平滑路径（ellipse/arc/渐变），不用像素、不用 fillRect。
+function drawDomain(){
+  if(!player||player.dead||!(player.domainT>0))return;
+  var R=player.domainR||CFG.domainR;
+  var fade=clamp(player.domainT,0,1);
+  var pu=0.72+0.28*Math.sin(gameT*4);
+  var cx=PJX(player.x,player.y),cy=PJY(player.x,player.y);
+  var ex=PJX(player.x+R,player.y),ey=PJY(player.x,player.y+R);
+  var rx=Math.abs(ex-cx),ry=Math.abs(ey-cy);
+  if(!(rx>0&&ry>0))return;
+  var domeH=R*U*0.62;
+  // 1) 贴地的一圈：半透明红填充 + 外发光边缘
+  var gr=ctx.createRadialGradient(cx,cy,Math.min(rx,ry)*0.12,cx,cy,Math.max(rx,ry));
+  gr.addColorStop(0,'rgba(255,90,90,'+(0.30*fade*pu).toFixed(3)+')');
+  gr.addColorStop(0.62,'rgba(229,57,53,'+(0.17*fade*pu).toFixed(3)+')');
+  gr.addColorStop(1,'rgba(120,10,10,'+(0.05*fade).toFixed(3)+')');
+  ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.283);
+  ctx.fillStyle=gr;ctx.fill();
+  // 2) 罩顶穹面：从左边地面拱到头顶再落到右边地面，做出「从自己头上开始」的罩体
+  ctx.beginPath();
+  ctx.moveTo(cx-rx,cy);
+  ctx.quadraticCurveTo(cx,cy-domeH*2,cx+rx,cy);
+  ctx.closePath();
+  ctx.fillStyle='rgba(229,57,53,'+(0.12*fade).toFixed(3)+')';ctx.fill();
+  ctx.strokeStyle='rgba(255,138,138,'+(0.5*fade*pu).toFixed(3)+')';ctx.lineWidth=2;ctx.stroke();
+  // 3) 贴地边缘：亮红发光描边
+  ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.283);
+  ctx.strokeStyle='rgba(255,60,60,'+(0.85*fade).toFixed(3)+')';
+  ctx.lineWidth=3;ctx.shadowBlur=18;ctx.shadowColor='#ff3b30';ctx.stroke();ctx.shadowBlur=0;
 }
 function drawTerrain(){
   ctx.fillStyle=SKIRT_BG;ctx.fillRect(0,0,cv.width,cv.height);
@@ -2120,6 +2177,7 @@ function draw(){
   if(state==='select'){drawSelect();return;}
   drawTerrain();
   for(i=0;i<fxs.length;i++)if(fxs[i].type==='ring'||fxs[i].type==='beam')drawFx(fxs[i]);
+  drawDomain();// 第33批：魔王领域红色能量罩，画在人形之前 => 罩底铺在地上、人站在罩里
   var us=units.slice().sort(function(a,b){return VIEW.depthKey(a)-VIEW.depthKey(b);});
   for(i=0;i<us.length;i++){
     u=us[i];
@@ -2267,11 +2325,19 @@ function drawHUD(){
   ctx.textAlign='left';
 }
 var lastT=0;
+var loopErrs=[];// 第33批：loop 里被兜住的异常，留痕给探针和排查用（最多 50 条）
 function loop(now){
   var dt=lastT?(now-lastT)/1000:1/60;
   lastT=now;
-  update(dt);
-  draw();
+  // 第33批修死机：原来这里没有 try/catch —— update/draw 只要抛一次异常，下面那行
+  // requestAnimationFrame(loop) 就永远不再执行，画面永久停在最后一帧、canvas 上的按钮全部失灵，
+  // 正是阳阳 12-27 报的「画面整个不动、点什么都没反应」。现在异常只吃掉这一帧，rAF 继续跑。
+  try{
+    update(dt);
+    draw();
+  }catch(err){
+    if(loopErrs.length<50)loopErrs.push(String(err&&err.stack||err));
+  }
   if(typeof requestAnimationFrame!=='undefined')requestAnimationFrame(loop);
 }
 initSelect();
@@ -2436,6 +2502,9 @@ window.__game={
    exCdNow:function(){return (player&&player.exCd)||0;},
    spP:function(fi){return S6[CFG.riderIndex+'-'+(fi||player.form)]||null;},
    st:function(){return player?{atkUpT:player.atkUpT||0,spdUpT:player.spdUpT||0,shieldT:player.shieldT||0,reflectT:player.reflectT||0,uCd:player.uCd||0}:null;},
+    errs:function(){return loopErrs.slice();},
+    domain:function(){return player?{t:player.domainT||0,r:player.domainR||CFG.domainR,on:(player.domainT||0)>0}:null;},
+    setDomain:function(t,r){if(!player)return;player.domainT=t||0;player.domainR=r||CFG.domainR;},
    riderIndex:function(){return CFG.riderIndex;},
    depthKey:function(u){return VIEW.depthKey(u);},
   treeHpAt:function(x,y){
