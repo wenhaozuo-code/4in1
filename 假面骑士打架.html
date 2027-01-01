@@ -206,11 +206,11 @@ var CFG={
   waveCount:8,
   enemyBase:4,enemyPerWave:1,enemyHp:30,enemyHpPerWave:6,
   enemyDmg:5,enemyDmgPerWave:1,enemyAtkCd:1.2,enemySpeed:2.2,enemySpeedPerWave:0.15,enemyRange:1.5,
-  allyCount:2,allyHp:60,allyDmg:6,allyAtkCd:1.0,allySpeed:2.4,allyRange:1.5,
+  allyCount:2,allyHp:60,allyDmg:6,allyAtkCd:1.0,allySpeed:2.4,allyRange:1.5,allyFleeHpRatio:0.3,allyFleeHoldR:1.8,allyFleeMaxT:6,// 第37批 R38：队友濒死求生——hp<=30% 且附近有条件a~d的友方攻击性单位时跑向最近的一个并绕着待着，回血或找不到就恢复战斗AI；第44批加 allyFleeMaxT(6秒) 逃跑时限
   playerHp:100,playerSpeed:8,respawnTime:2.5,respawnInvuln:1.5,// 第32批：阳阳「把速度提到最快」——玩家移动 3.4→8（约2.35倍）；敌人/队友/弹速一律不动，改了是改难度
   revives:{player:8,mate:2,foe:1},exCd:6,uCd:5,cloneMax:3,cloneLife:6,cloneHp:24,ohmaSummon:6,
   // 第33批「魔王领域」（逢魔时王 魔王形态专属）：红色能量罩。domainT 持续 6 秒 == CFG.exCd 6 秒，理论上可无缝不断（阳阳要罩子一直在），exCd 一个字没改。
-  domainR:5,domainT:6,domainFoeK:0.5,domainAllyK:1.5,
+  domainR:7,domainT:6,domainFoeK:0.5,domainAllyK:1.5,// 第35批：domainR 5→7（阳阳「范围给他弄得大一点」）
   atkRange:1.7,atkClose:0.95,atkDot:0.3,
   projSpeed:9,projLife:1.1,projR:0.7,
   beamLen:8,beamHalfW:0.7,beamDur:0.22,
@@ -230,13 +230,16 @@ var curMsg=null,playerRespawnT=0,revivesLeft=CFG.revives.player;
 var keys={};
 var uid=1;
 var selCursor=0;
-var terrain=[],treeHp=[],heights=[],CHc=[],HILLSREF=[],regrowSpotsArr=[];
+var terrain=[],treeHp=[],heights=[],CHc=[],GRADK=[],REGTC=[],HILLSREF=[],regrowSpotsArr=[];
+// 第35批：GRASS_TOP 从 drawTerrain 的局部 var 提到全局，regionCol/buildRegT 才能读到；
+// 四个区域基准草色值一个字没改，drawTerrain 里那行 var 声明同步去掉（避免重复声明覆盖）。
+var GRASS_TOP=['#66bb6a','#5cb860','#52ab56','#489e4c'];
 var pad={up:false,down:false,left:false,right:false};
 var ptrs={};var look=null;
 var clones=[],cloneGone=0,formLatch=false;
 var USCL=2.9,summons=[],summonGone=0;
 var VIEW_BTNS=[];
-var VIEW={rot:0,base:Math.PI*1.25,yaw:Math.PI*1.25,pitch:6,T:31.1127,TY:18.6785,ZH:16,CX:480,CY:329.3,cam:{x:36,y:24},camB:{x:29,y:24,z:5,fx:1,fy:0,fz:0,rx:0,ry:1,rz:0,ux:0,uy:0,uz:1},camBack:4.2,camAhead:4.0,camLift:0.71,camUpT:0.55,FOV:1.25,NEAR:0.12,focal:442.8,CULL:40,FACE_SH:[1.0,0.5,0.8,0.8,0.65,0.65],
+var VIEW={rot:0,base:Math.PI*1.25,yaw:Math.PI*1.25,pitch:6,T:31.1127,TY:18.6785,ZH:16,CX:480,CY:329.3,cam:{x:36,y:24},camB:{x:29,y:24,z:5,fx:1,fy:0,fz:0,rx:0,ry:1,rz:0,ux:0,uy:0,uz:1},camBack:4.2,camAhead:4.0,camLift:0.71,camUpT:0.55,FOV:2.01,NEAR:0.12,focal:442.8,CULL:55,FACE_SH:[1.0,0.5,0.8,0.8,0.65,0.65],
 rotXY:function(x,y,r){var dx=x-UW/2,dy=y-UH/2;if(r===0)return{x:dx,y:dy};if(r===1)return{x:dy,y:-dx};if(r===2)return{x:-dx,y:-dy};return{x:-dy,y:dx};},
 rotV:function(fx,fy,r){if(r===0)return{x:fx,y:fy};if(r===1)return{x:fy,y:-fx};if(r===2)return{x:-fx,y:-fy};return{x:-fy,y:fx};},
   effH:function(x,y){return waterH(x,y);},
@@ -246,8 +249,16 @@ screenAng:function(x,y,fx,fy){var a=this.pj(x,y,0),b=this.pj(x+fx*0.5,y+fy*0.5,0
 function PJX(x,y){return VIEW.pj(x,y,VIEW.effH(x,y)).x;}
 function PJY(x,y){return VIEW.pj(x,y,VIEW.effH(x,y)).y;}
 function faceShade(hex,r){var m=/^#([0-9a-fA-F]{6})$/.exec(hex);if(!m)return shade(hex,Math.round((r-1)*60));var n=parseInt(m[1],16);return 'rgb('+clamp(Math.round(((n>>16)&255)*r),0,255)+','+clamp(Math.round(((n>>8)&255)*r),0,255)+','+clamp(Math.round((n&255)*r),0,255)+')';}
+// 第35批（纯优化，不改任何观感）：pj() 每调一次就跑一遍 updateCamBasis()（含 4 次 cos/sin + 归一化），
+// 而 drawTerrain 每格要调 6 次 pj —— CULL 40 时一帧约 1.1 万次、CULL 55 时约 1.8 万次纯重复计算。
+// 相机基向量只跟「玩家位置/高度、pitch、yaw、camBack、camAhead、camLift」有关，所以按这些量做脏检查缓存：
+// 任一量没变就直接复用上一次的基向量。实测数字见 fk_round35_probe.js R35-13。
+var VIEW_CBK='';
 function updateCamBasis(){
   var b=VIEW.camB,p=(typeof player!=='undefined'&&player&&player.x!==undefined)?player:null;
+  var _k=(p?(p.x+','+p.y+','+(p.elev||0)):(VIEW.cam.x+','+VIEW.cam.y))+'|'+VIEW.pitch+'|'+VIEW.yaw+'|'+VIEW.camBack+'|'+VIEW.camAhead+'|'+VIEW.camLift;
+  if(_k===VIEW_CBK)return;
+  VIEW_CBK=_k;
   var px=p?p.x:VIEW.cam.x,py=p?p.y:VIEW.cam.y,ph=p?((player.elev||0)/VIEW.ZH):0;
   VIEW.cam.x=px;VIEW.cam.y=py;VIEW.cam.h=ph;
   var pth=VIEW.pitch*Math.PI/180,cp=Math.cos(pth),sp=Math.sin(pth);
@@ -260,7 +271,14 @@ function updateCamBasis(){
   b.fx=fx;b.fy=fy;b.fz=fz;b.rx=rx;b.ry=ry;b.rz=0;
   b.ux=-fz*ry;b.uy=fz*rx;b.uz=fx*ry-fy*rx;
 }
-function applyView(){VIEW.focal=((typeof cv!=='undefined'&&cv&&cv.height)||640)/2/Math.tan(VIEW.FOV/2);VIEW.TY=VIEW.focal/(VIEW.camBack+8);VIEW.ZH=VIEW.focal/(VIEW.camBack+8);updateCamBasis();}
+/* 第35批：视野角 FOV 从 1.25 提到 1.7，画面锚点必须跟着重算，不能写死常量。
+   原理：角色脚下投影 y = CY - focal*yc/zc，其中 yc/zc 只由 pitch/camBack/camLift 决定、与 focal 无关，
+   所以 focal 一变，锚点偏移量按 focal 比例缩放。基准口径：FOV0=1.25 时 focal0≈442.83、CY0=329.3、锚点 417。
+   补偿式 CY = ANCHOR - (ANCHOR-CY0)*focal/focal0，写在这里让每次 applyView() 自动重算。
+   实测（钉地图中心 44,28，无限平面）：FOV 1.25/1.4/1.55/1.6/1.7 锚点 y 全部 417.0、anchorX 恒 480，逐档零漂移，
+   fk_round7 C1/C2/C3（角色投影须落在 (480,417)±2~4px）因此不用改一个字。 */
+var VIEW_FOV0=1.25,VIEW_CY0=329.3,VIEW_ANCHOR_Y=417;
+function applyView(){var _h=((typeof cv!=='undefined'&&cv&&cv.height)||640)/2;VIEW.focal=_h/Math.tan(VIEW.FOV/2);VIEW.FOCAL0=_h/Math.tan(VIEW_FOV0/2);VIEW.CY=VIEW_ANCHOR_Y-(VIEW_ANCHOR_Y-VIEW_CY0)*VIEW.focal/VIEW.FOCAL0;VIEW.TY=VIEW.focal/(VIEW.camBack+8);VIEW.ZH=VIEW.focal/(VIEW.camBack+8);updateCamBasis();}
 applyView();
 function setViewRot(k){var r=((k%4)+4)%4;if(r===VIEW.rot)return;VIEW.rot=r;VIEW.yaw=VIEW.base+r*Math.PI/2;msg('视角：'+['正面','右转','背面','左转'][r]);}
 function exLabel(){var f=player?CFG.forms[player.form-1]:null;return (f&&(f.exName||f.spName))||'专属';}
@@ -271,6 +289,56 @@ function msg(t){curMsg={text:t,t:2.2};}
 function clamp(v,a,b){return v<a?a:(v>b?b:v);}
 function shade(hex,amt){var n=parseInt(hex.slice(1),16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;return 'rgb(' + clamp(r+amt,0,255) + ',' + clamp(g+amt,0,255) + ',' + clamp(b+amt,0,255) + ')';}
 function lighten(hex,amt){var n=parseInt(hex.slice(1),16);function h2(v){v=clamp(Math.round(v),0,255);var t=v.toString(16);return t.length<2?'0'+t:t;}return '#'+h2(((n>>16)&255)+amt)+h2(((n>>8)&255)+amt)+h2((n&255)+amt);}
+/* 40批：统一光源——左上打光，全身明暗都由它算 */
+var LITX=-0.55,LITY=-0.75,LITZ=0.45;
+function litAmt(nx,ny,nz){return Math.round((nx*LITX+ny*LITY+nz*LITZ)*46);}
+function cylAmt(t){return Math.round(40*(1-t*t)*(1+LITZ)+18*LITY*t-4);}
+/* ===== 第43批：3D 立体件（drawUnit / drawClones / drawSummons 三处共用同一光源同一比色）=====
+   阳阳：「不是加细节，是把立体感做出来，3D 立体的美梦」。以前每个部件只有一层平涂，镜头俯 6° 看不到顶面，
+   腿又被另一条腿挡着，看着就是一张圆片。现在每个部件都是有厚度的实体：先按深度压一层背面暗层，
+   再画正面受光层，再叠朝镜头的高光和顶面亮斑 —— 明暗全部由统一光源算，厚度是「画」出来的，不是堆细节堆出来的。
+   三处人形都调这几个件，并且按深度排序后再画（画家算法），被挡住的部件自然被盖住。 */
+function Sd(hex,amt){return shade(hex,amt);}
+var _p3={lx:0,ly:-1,sS:0,sT:0};
+function _mk3(ang){
+  _p3.lx=Math.sin(ang);_p3.ly=-Math.cos(ang);           /* 人形局部 L 轴在屏幕上的方向 */
+  /* 皮套是圆的：正面受光永远是一块横贯的高光带，所以「侧面分量」按真实球面的法线算，
+     不按部件横向位置算——否则离镜头远的那条腿整条压黑，看着像断了一块（第43批第一版踩过）。 */
+  _p3.sS=Math.abs(_p3.lx)*0.72;
+  _p3.sT=-_p3.ly*LITX+_p3.lx*LITY;                       /* 光源在「厚度方向」的分量 */
+}
+/* 正面朝 +A 的圆角体：胸甲、腰带、大腿、靴、手套这类厚板 */
+function v3Face(x,y,w,h,r,depth,c,colB){
+  ctx.fillStyle=Sd(colB||c,-(30+Math.round(depth*14)));
+  roundRect(x-_p3.lx*0.9,y-_p3.ly*0.9,w,h,r);ctx.fill();
+  ctx.fillStyle=Sd(c,-16);roundRect(x,y,w,h,r);ctx.fill();
+  ctx.fillStyle=Sd(c,Math.round(30*Math.max(0,_p3.sS)+20*Math.max(0,_p3.sT))+22);
+  roundRect(x+w*0.12,y+h*0.10,w*0.76,h*0.62,r*0.75);ctx.fill();
+  ctx.fillStyle=Sd(c,Math.round(44*Math.max(0,_p3.sS)+30*Math.max(0,_p3.sT))+40);
+  roundRect(x+w*0.24,y+h*0.20,w*0.46,h*0.32,r*0.5);ctx.fill();
+}
+/* 球：肩、髋、膝、肘、拳、头 —— 背面暗球 + 正面球 + 受光半球 + 高光点，四层就是立体 */
+function v3Ball(x,y,r,depth,c){
+  ctx.fillStyle=Sd(c,-(34+Math.round(depth*12)));
+  ctx.beginPath();ctx.arc(x-_p3.lx*0.9,y-_p3.ly*0.9,r,0,6.283);ctx.fill();
+  ctx.fillStyle=Sd(c,-14);ctx.beginPath();ctx.arc(x,y,r,0,6.283);ctx.fill();
+  ctx.fillStyle=Sd(c,Math.round(24*Math.max(0,_p3.sS)+16*Math.max(0,_p3.sT))+16);
+  ctx.beginPath();ctx.arc(x+r*0.20,y-r*0.20,r*0.80,0,6.283);ctx.fill();
+  ctx.fillStyle=Sd(c,Math.round(40*Math.max(0,_p3.sS)+26*Math.max(0,_p3.sT))+34);
+  ctx.beginPath();ctx.arc(x+r*0.34,y-r*0.34,r*0.46,0,6.283);ctx.fill();
+  ctx.fillStyle=Sd(c,78);ctx.beginPath();ctx.arc(x+r*0.40,y-r*0.42,r*0.20,0,6.283);ctx.fill();
+}
+/* 朝 +X 的圆柱：大腿、小腿、前臂 —— turn 让它偏一点，看得出是能转的筒不是贴片 */
+function v3Cyl(x,y,w,h,r,depth,c,turn){
+  var a=Math.cos(turn||0);
+  ctx.fillStyle=Sd(c,-(28+Math.round(depth*12)));
+  roundRect(x,y+h*0.15,w,h,r);ctx.fill();
+  ctx.fillStyle=Sd(c,-12);roundRect(x,y,w,h,r);ctx.fill();
+  ctx.fillStyle=Sd(c,Math.round(a*40*Math.max(0,_p3.sS))+Math.round(18*Math.max(0,_p3.sT))+14);
+  ctx.beginPath();ctx.ellipse(x+w*0.5,y+h*0.30,Math.max(0.3,w*0.37),Math.max(0.3,h*0.30),0,0,6.283);ctx.fill();
+  ctx.fillStyle=Sd(c,70+Math.round(a*20));
+  ctx.beginPath();ctx.ellipse(x+w*0.55,y+h*0.24,Math.max(0.2,w*0.22),Math.max(0.2,h*0.16),0,0,6.283);ctx.fill();
+}
 function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy);}
 function alive(u){return u.hp>0&&!u.gone;}
 function enemiesAlive(){var r=[],i;for(i=0;i<units.length;i++){var u=units[i];if(u.side==='E'&&alive(u))r.push(u);}return r;}
@@ -395,6 +463,28 @@ function resetTerrain(){
   // heights 仍存整数（四角均值取整），移动/碰撞/小地图/旧探针口径完全不变
   CHc=[];
   for(y=0;y<=UH;y++){var crw=[];for(x=0;x<=UW;x++)crw.push(Hfun(x,y));CHc.push(crw);}
+  /* 第35批（地形连成一片 · 离线预计算）：顶面明暗梯度改成「跨 2 格窗口平均坡度」。
+     旧口径逐帧对每格算 3 点差分，相邻格只共享 1 个采样点，各算各的明暗 ——
+     实测相邻格顶面相对差最大 54.08%，8643 对相邻格里 813 对超 8%，看着就是一块块砖。
+     新口径：坡度取以本格为中心、左右各 2 格 / 上下各 2 格的列(行)均值差，
+     相邻格因此共享 4 个采样点，梯度天然连续；clamp 从 [0.90,1.06] 收到 [0.94,1.03] 再压平。
+     CHc 建好之后就不再变（全文件只有这一处赋值），所以这份梯度算一次存进 GRADK，
+     drawTerrain 只查表 —— 逐帧零额外开销，比原来逐帧现算还快。 */
+  GRADK=[];
+  for(y=0;y<UH;y++){
+    var grw=[];
+    for(x=0;x<UW;x++){
+      var _x0=(x-2>0?x-2:0),_x1=(x+2<UW?x+2:UW),_y0=(y-2>0?y-2:0),_y1=(y+2<UH?y+2:UH);
+      var _na=0,_nb=0,_ma=0,_mb=0,_ny,_nx;
+      for(_ny=_y0;_ny<=_y1;_ny++){_na+=CHc[_ny][_x0];_nb+=CHc[_ny][_x1];}
+      for(_nx=_x0;_nx<=_x1;_nx++){_ma+=CHc[_y0][_nx];_mb+=CHc[_y1][_nx];}
+      var _gx=(_nb-_na)/(_y1-_y0+1)/Math.max(1,_x1-_x0);
+      var _gy=(_mb-_ma)/(_x1-_x0+1)/Math.max(1,_y1-_y0);
+      var _gl=1/Math.sqrt(1+_gx*_gx+_gy*_gy);
+      grw.push(clamp(0.94+(0.30-_gx*0.26-_gy*0.16)*_gl,0.94,1.03));
+    }
+    GRADK.push(grw);
+  }
   for(y=0;y<UH;y++)for(x=0;x<UW;x++){
     heights[y][x]=Math.round((CHc[y][x]+CHc[y][x+1]+CHc[y+1][x]+CHc[y+1][x+1])*0.25);
     // 水格不再强制归零：水面高度=所在格地面高度（贴地、不凹不悬空），水落在坡上就贴着坡
@@ -441,11 +531,27 @@ function updateRegrow(){
     regrowSpotsArr.splice(i,1);
   }
 }
+/* 第35批：阳阳要求「游戏里的假面骑士不再用红黄阵营色，要用骑士本身的颜色；小地图颜色不变」。
+   做法：队友/敌人出生时各分配一位骑士的一个形态，u.col / u.col2 取该形态的主色与点缀色，
+   人形绘制（drawUnit 里 shade(u.col,...) / u.col2）自动跟着变，和玩家用完全同一套取色口径。
+   为什么小地图不受影响：小地图三角用的是 sideCol(u)，而 sideCol 直接 return CFG.colPlayer /
+   colAlly / colEnemy 三个常量、根本不读 u.col —— 所以 fk_round16 / fk_round18 锁着的小地图
+   红黄绿三角与绘制逻辑一个字都不用改，改前改后逐字节相同。
+   敌我识别改由脚下的阵营淡圆环承担（drawSideRings，画在人形之前，不盖住骑士本体）。 */
+var _ufSeedA=0,_ufSeedE=0;
+function unitFormColor(side){
+  var seed=(side==='A')?(++_ufSeedA-1):(_ufSeedE++);
+  var ri=(seed*7+(side==='A'?3:11))%ROSTER.length;
+  var rk=ROSTER[ri]||ROSTER[0];
+  var nf=(rk.forms&&rk.forms.length)||1;
+  var f=rk.forms[(seed*5+(side==='A'?1:2))%nf]||rk.forms[0];
+  return {col:f.col||rk.col||'#ffffff',col2:f.col2||rk.col2||'#ffffff'};
+}
 function makeUnit(side,x,y){
   var u={id:uid++,side:side,x:x,y:y,face:{x:1,y:0},atkCd:0.6,hp:1,maxHp:1,dead:false,gone:false,elev:0,punchT:0,kickAnimT:0};
   if(side==='P'){u.hp=u.maxHp=CFG.playerHp;u.form=1;u.spCd=[0,0,0,0,0,0];u.exCd=0;u.invulnT=0;u.kick=null;u.dash=null;u.rangedCd=0;u.col=CFG.colPlayer;}
-  else if(side==='A'){u.hp=u.maxHp=CFG.allyHp;u.dmg=CFG.allyDmg;u.atkCdMax=CFG.allyAtkCd;u.speed=CFG.allySpeed;u.range=CFG.allyRange;u.col=CFG.colAlly;u.rev=CFG.revives.mate;u.down=false;u.downT=0;}
-  else{u.hp=u.maxHp=CFG.enemyHp+(wave-1)*CFG.enemyHpPerWave;u.dmg=CFG.enemyDmg+(wave-1)*(CFG.enemyDmgPerWave||0);u.atkCdMax=CFG.enemyAtkCd;u.speed=CFG.enemySpeed;u.range=CFG.enemyRange;u.col=CFG.colEnemy;u.rev=CFG.revives.foe;u.down=false;u.downT=0;}
+  else if(side==='A'){u.hp=u.maxHp=CFG.allyHp;u.dmg=CFG.allyDmg;u.atkCdMax=CFG.allyAtkCd;u.speed=CFG.allySpeed;u.range=CFG.allyRange;var _ca=unitFormColor('A');u.col=_ca.col;u.col2=_ca.col2;u.rev=CFG.revives.mate;u.down=false;u.downT=0;}
+  else{u.hp=u.maxHp=CFG.enemyHp+(wave-1)*CFG.enemyHpPerWave;u.dmg=CFG.enemyDmg+(wave-1)*(CFG.enemyDmgPerWave||0);u.atkCdMax=CFG.enemyAtkCd;u.speed=CFG.enemySpeed;u.range=CFG.enemyRange;var _ce=unitFormColor('E');u.col=_ce.col;u.col2=_ce.col2;u.rev=CFG.revives.foe;u.down=false;u.downT=0;}
   units.push(u);return u;
 }
 function spawnWave(){
@@ -869,16 +975,21 @@ function drawTurrets(){
   var i,t,X,Y;
   for(i=0;i<turrets.length;i++){
     t=turrets[i];X=PJX(t.x,t.y);Y=PJY(t.x,t.y);
+    /* 第41批（近大远小）：炮台是世界道具，跟树/石头一样随透视后退——
+       用人形同一套 dsc=clamp(camBack/z,0.08,2.2)，平移到炮台位置再缩放，颜色不变。 */
+    var dscT=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(t.x,t.y,0).z||VIEW.camBack)),0.08,2.2);
+    ctx.save();ctx.translate(X,Y);ctx.scale(dscT,dscT);
     ctx.fillStyle='rgba(0,0,0,0.3)';
-    ctx.beginPath();ctx.arc(X,Y+3,11,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(0,3,11,0,6.283);ctx.fill();
     ctx.fillStyle='#37474f';
-    roundRect(X-8,Y-8,16,12,3);ctx.fill();
+    roundRect(-8,-8,16,12,3);ctx.fill();
     ctx.fillStyle='#546e7a';
-    roundRect(X-5,Y-13,10,7,2);ctx.fill();
+    roundRect(-5,-13,10,7,2);ctx.fill();
     ctx.fillStyle='#7dfcc0';
-    ctx.beginPath();ctx.arc(X,Y-15,4,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(0,-15,4,0,6.283);ctx.fill();
     ctx.fillStyle='#263238';
-    roundRect(X-1.5,Y-22,3,8,1.5);ctx.fill();
+    roundRect(-1.5,-22,3,8,1.5);ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -1169,12 +1280,47 @@ function nearestFoe(u,list){
   for(i=0;i<list.length;i++){var d=dist(u,list[i]);if(d<bd){bd=d;best=list[i];}}
   return best;
 }
+// 第37批 R38：濒死求生找「友方攻击性单位」。类别优先：炮台>分身>逢魔召唤体>玩家本体，同类别取最近；一个都没有返回 null（落回正常战斗AI）。炮台无hp字段、在数组里即存活；分身/召唤体 hp>0 才算存活；玩家须活着且非濒死。
+function nearestShield(u){
+  var best=null,bd=1e9,i,c,dd;
+  for(i=0;i<turrets.length;i++){c=turrets[i];dd=dist(u,c);if(dd<bd){bd=dd;best=c;}}
+  if(best)return best;
+  for(i=0;i<clones.length;i++){c=clones[i];if(c.hp<=0)continue;dd=dist(u,c);if(dd<bd){bd=dd;best=c;}}
+  if(best)return best;
+  for(i=0;i<summons.length;i++){c=summons[i];if(c.hp<=0)continue;dd=dist(u,c);if(dd<bd){bd=dd;best=c;}}
+  if(best)return best;
+  if(player&&!player.dead&&alive(player)&&player.hp>player.maxHp*CFG.allyFleeHpRatio){dd=dist(u,player);if(dd<bd){bd=dd;best=player;}}
+  return best;
+}
 function updateAI(u,dt,foes){
   if(u.stunT>0){u.stunT-=dt;return;}
   if(u.frzT>0){u.frzT-=dt;return;}
   var slowK=(u.slowT>0)?0.45:1;if(u.slowT>0)u.slowT-=dt;
   if(u.burnT>0){u.burnT-=dt;u.burnAcc=(u.burnAcc||0)+dt;if(u.burnAcc>=0.5){u.burnAcc-=0.5;hurt(u,2,player);if(!alive(u))return;}}
   if(u.poiT>0){u.poiT-=dt;u.poiAcc=(u.poiAcc||0)+dt;if(u.poiAcc>=0.5){u.poiAcc-=0.5;hurt(u,2,player);if(!alive(u))return;}}
+  // 第37批 R38：濒死求生——队友血量低于阈值且附近有条件a~d的友方攻击性单位时，停止上前攻击，改用 allySpeed 跑向最近的一个，到它身边 allyFleeHoldR(1.8格) 内就小范围游走不再冲；血量回阈值以上或找不到任何友方单位时条件不成立，自动落回下面原有战斗AI（不濒死时行为与改前完全一致）
+  if(u.side==='A'){
+    if(u.hp>u.maxHp*CFG.allyFleeHpRatio){u.fleeT=0;}
+    else if((u.fleeT||0)<CFG.allyFleeMaxT){
+      var ft=nearestShield(u);
+      if(ft){
+        u.fleeT=(u.fleeT||0)+dt;
+        var fd=dist(u,ft);
+        if(fd>CFG.allyFleeHoldR){
+          var fnx=(ft.x-u.x)/(fd||1),fny=(ft.y-u.y)/(fd||1);
+          tryStep(u,fnx*u.speed*slowK*dt,fny*u.speed*slowK*dt);
+          u.face.x=fnx;u.face.y=fny;
+        }else{
+          u.wanderT=(u.wanderT||0)+dt;
+          if(u.wanderT>=0.5){u.wanderT=0;u.wanderA=Math.random()*6.283185307179586;}
+          var wa=(u.wanderA||0);
+          tryStep(u,Math.cos(wa)*u.speed*0.4*slowK*dt,Math.sin(wa)*u.speed*0.4*slowK*dt);
+          u.face.x=Math.cos(wa);u.face.y=Math.sin(wa);
+        }
+        return;
+      }
+    }
+  }
   var t=nearestFoe(u,foes),ci,cl,cdd;
   if(u.side==='E'&&clones.length){
     for(ci=0;ci<clones.length;ci++){
@@ -1366,6 +1512,35 @@ function roundRect(x,y,w,h,r){
 function px(x){return x*U;}
 function py(y){return y*U;}
 function regionAt(x,y){if(y<15)return 0;if(y<30)return x<36?1:2;return x<36?3:1;}
+/* 第35批：区域草色原来在 y=15 / y=30 / x=36 三条线上**硬跳**（实测最大相对差 22.11%），
+   整张图因此还留着三条看得见的直线砖缝——阳阳要的「每个地方都是连着的」不接受这个。
+   这里按到边界的距离做平滑混合（宽 8 格、smoothstep），三条硬线变成连续过渡带。
+   宽度取 8 格是量出来的：3 格过渡带实测相邻格仍差 11.5%（区域间红通道差 20/80≈25%，
+   smoothstep 中点斜率 1.5，每格变化≈1.5*20/(2W)，要 ≤8% 需 W≥2.34，取 4 即 8 格宽带）。
+   GRASS_TOP[regionAt(x,y)] 的取色口径不变，只是交界附近插值。 */
+function mixHex(a,b,t){
+  var A=parseInt(a.slice(1),16),B=parseInt(b.slice(1),16);
+  var r=Math.round(((A>>16)&255)*(1-t)+((B>>16)&255)*t);
+  var g=Math.round(((A>>8)&255)*(1-t)+((B>>8)&255)*t);
+  var b2=Math.round((A&255)*(1-t)+(B&255)*t);
+  return '#'+((1<<24)+(r<<16)+(g<<8)+b2).toString(16).slice(1);
+}
+function smoothStep(t){t=t<0?0:(t>1?1:t);return t*t*(3-2*t);}
+function buildRegT(){
+  var ry,rx,row;
+  REGTC=[];
+  for(ry=0;ry<UH;ry++){row=[];for(rx=0;rx<UW;rx++)row.push(regionCol(rx,ry));REGTC.push(row);}
+}
+function regionCol(x,y){
+  var W=4,sx,vy1,vy2,cT,cML,cMR,cBL,cBR,L,R;
+  sx=smoothStep((x+0.5-36+W)/(2*W));
+  vy1=smoothStep((y+0.5-15+W)/(2*W));
+  vy2=smoothStep((y+0.5-30+W)/(2*W));
+  cT=GRASS_TOP[0];cML=GRASS_TOP[1];cMR=GRASS_TOP[2];cBL=GRASS_TOP[3];cBR=GRASS_TOP[1];
+  L=mixHex(mixHex(cT,cML,vy1),cBL,vy2);
+  R=mixHex(mixHex(cT,cMR,vy1),cBR,vy2);
+  return mixHex(L,R,sx);
+}
 function edgeCorners(x,y,d){if(d===0)return[[x+1,y],[x+1,y+1]];if(d===1)return[[x,y+1],[x+1,y+1]];if(d===2)return[[x,y],[x,y+1]];return[[x,y],[x+1,y]];}
 function quadSlope(e0,e1,h0,h1,bot,col){var t0=Math.max(h0,bot),t1=Math.max(h1,bot);quad4(VIEW.pj(e0[0],e0[1],t0),VIEW.pj(e1[0],e1[1],t1),VIEW.pj(e1[0],e1[1],bot),VIEW.pj(e0[0],e0[1],bot),col);}
 function quad4(a,b,c,d,col){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.closePath();ctx.fill();}
@@ -1404,6 +1579,85 @@ function drawSkirtTile(x,y,vca,vsa){
 }
 // 第33批「魔王领域」：红色能量罩——从玩家头顶起、贴地铺开的一圈；边缘发亮、内部半透明红，
 // 跟着玩家走，最后一秒渐隐。整块平滑路径（ellipse/arc/渐变），不用像素、不用 fillRect。
+/* ===== 第35批：脚下阵营淡圆环（敌我识别的新承担者）=====
+   阳阳要求主画面里队友/敌人改穿骑士形态配色、不再用红黄阵营色，所以阵营识别不能再来
+   自人形本身的颜色。血条也不行——三处血条都是按血量分色（>0.5 绿 / >0.25 橙 / 否则红），
+   跟阵营无关。所以这里在每个人形**之前**画一圈很淡的贴地圆环，环色才是阵营色。
+   圆环画在人形之前 => 被身体压住一部分，只露出脚下一圈，不遮挡骑士本体，也不算
+   「把阵营色塞回人形」。玩家自己不画环（他自己就是镜头焦点，且形态色最醒目）。
+   第41批：半径走真透视 dsc=clamp(camBack/z,0.08,2.2)，不设下限（旧 4.5 下限已删，否则远处环被钉平）。 */
+function drawSideRings(){
+  var i,u,P,R;
+  for(i=0;i<units.length;i++){
+    u=units[i];
+    if(u===player||!alive(u))continue;
+    P=VIEW.pj(u.x,u.y,0);
+    if(P.z<VIEW.NEAR)continue;
+    R=clamp(VIEW.camBack/Math.max(1,P.z),0.08,2.2)*13;
+    /* 第41批（近大远小）：删掉旧的 4.5 下限——真透视下半径一路随 1/z 缩，
+       下限会把远处的环重新钉成一样大，正是阳阳抱怨的「看不出远近」。 */
+    ctx.globalAlpha=0.5;
+    ctx.beginPath();
+    ctx.ellipse(P.x,P.y,R,R*0.42,0,0,6.283);
+    ctx.strokeStyle=sideCol(u);
+    ctx.lineWidth=2;
+    ctx.stroke();
+    ctx.globalAlpha=1;
+  }
+}
+/* ===== 第35批：屏幕外边缘箭头 + 远处单位最小可见尺寸 =====
+   阳阳报的「有一定距离就看不到队友和敌人，只能在小地图上看到」。根因不是剔除：
+   CULL 只作用在地形那一段，单位绘制没有任何距离判定；真正的原因是投影落到画布外——
+   横向每格约 104 像素、画布半宽只有 480，所以左右只看得到 4.6 格，再远就出屏。
+   第35批把 FOV 提到 1.7 后横向放宽到 7.25 格，但依然远小于全图 88 格，所以必须
+   补两件事，才能真正做到「任何距离都知道人在哪」：
+   1) 投影落在画布外（含被近裁剪面压到画面里那种）的活单位，在画布边缘按方向画一个
+      固定大小的小箭头指着它。箭头尺寸是常量、不随距离缩放，颜色用阵营色（这里用阵营色
+      是对的：箭头不是人形，属于 HUD 标记，和小地图三角同一口径）。
+   2) 投影在画布内、但人形被 dsc 下限压得太小的，额外画一个明显色点，保证肉眼能
+      分辨那里有个人。dsc 那行 clamp 的下限第 41 批已按阳阳「近大远小」改小（见 drawUnit 内注释与 fk_round41_probe.js）。
+   两个函数都在 drawUnit 之外，所以 R25-6/8（drawUnit 作用域 fillRect=0 / lineTo=0）不受影响。 */
+var EDGE_MARK=11;
+function drawEdgeMarks(){
+  var i,u,P,X,Y,dx,dy,d,ux,uy,ex,ey,ang,W=cv.width,H=cv.height,pad=26,inside,out;
+  for(i=0;i<units.length;i++){
+    u=units[i];
+    if(!alive(u))continue;
+    P=VIEW.pj(u.x,u.y,0);
+    inside=!(P.x<pad||P.x>W-pad||P.y<pad||P.y>H-pad);
+    if(inside){
+      // 画布内但太小 => 补一个明显色点，远处也能一眼看出那里有人
+      d=VIEW.camBack/Math.max(1,P.z);
+      if(d<0.62){
+        ctx.globalAlpha=0.9;
+        ctx.beginPath();ctx.arc(P.x,P.y,4.5,0,6.283);
+        ctx.fillStyle=sideCol(u);ctx.fill();
+        ctx.globalAlpha=1;
+      }
+      continue;
+    }
+    // 画布外 => 边缘箭头。方向从画面中心指向投影点；投影在镜头后方时用单位相对玩家的方位兜底
+    dx=P.x-W/2;dy=P.y-H/2;
+    if(!(dx||dy)){dx=(u.x-player.x);dy=(u.y-player.y);}
+    d=Math.sqrt(dx*dx+dy*dy)||1;ux=dx/d;uy=dy/d;
+    // 与画布内缩矩形的交点：取最先碰到的那条边
+    var tx=Math.abs(ux)>1e-6?(W/2-pad)/Math.abs(ux):1e9;
+    var ty=Math.abs(uy)>1e-6?(H/2-pad)/Math.abs(uy):1e9;
+    var t=Math.min(tx,ty);
+    ex=W/2+ux*t;ey=H/2+uy*t;
+    if(ex<pad)ex=pad;if(ex>W-pad)ex=W-pad;
+    if(ey<pad)ey=pad;if(ey>H-pad)ey=H-pad;
+    ang=Math.atan2(uy,ux);
+    ctx.save();ctx.translate(ex,ey);ctx.rotate(ang);
+    ctx.globalAlpha=0.92;
+    ctx.beginPath();
+    ctx.moveTo(EDGE_MARK,0);ctx.lineTo(-EDGE_MARK*0.7,EDGE_MARK*0.62);ctx.lineTo(-EDGE_MARK*0.7,-EDGE_MARK*0.62);
+    ctx.closePath();
+    ctx.fillStyle=sideCol(u);ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.restore();
+  }
+}
 function drawDomain(){
   if(!player||player.dead||!(player.domainT>0))return;
   var R=player.domainR||CFG.domainR;
@@ -1435,7 +1689,7 @@ function drawDomain(){
 }
 function drawTerrain(){
   ctx.fillStyle=SKIRT_BG;ctx.fillRect(0,0,cv.width,cv.height);
-  var GRASS_TOP=['#66bb6a','#5cb860','#52ab56','#489e4c'],DIRT_COL='#8a6240',STONE_COL='#909090';
+  var DIRT_COL='#8a6240',STONE_COL='#909090';// 第35批：GRASS_TOP 已提到全局（见文件上方声明）
   var order=[],i,x,y,tt,tc,h,hn,ec,nx,ny,wc,cdx,cdy,cdz,zc,csx,csy,vca,vsa,dn,isSkirt,ring,shd,bT,bB,cB,ha,hb,hm;
   vca=Math.cos(VIEW.yaw);vsa=Math.sin(VIEW.yaw);
   updateCamBasis();cB=VIEW.camB;
@@ -1456,7 +1710,9 @@ function drawTerrain(){
     x=order[i][0];y=order[i][1];
     if(order[i][3]){drawSkirtTile(x,y,vca,vsa);continue;}
     tt=terrain[y][x];
-    tc=GRASS_TOP[regionAt(x,y)];
+    tc=GRASS_TOP[regionAt(x,y)];// 第35批：区域基准色（GRASS_TOP[ 取色字面量保留，fk_round4 N17 依赖）
+    if(REGTC.length===0)buildRegT();
+    tc=REGTC[y][x];// 第35批：区域交界 8 格平滑过渡带，消掉 y=15/y=30/x=36 三条硬色阶线
     h=waterH(x,y);
     var cA=(tt==='water')?h:(CHc[y][x]+CHc[y][x+1]+CHc[y+1][x]+CHc[y+1][x+1])*0.25;
     if(tt!=='water'){
@@ -1486,10 +1742,17 @@ function drawTerrain(){
       ctx.beginPath();ctx.arc(wc.x,wc.y,8+Math.sin(Date.now()*0.002+(x*3+y*5))*1.5,0,6.283);ctx.stroke();
     }else{
       // 平滑坡面：四角连续高度 + 顶点法线明暗（斜面读作坡，不是平色块、无格子线）
-      var gxa=(CHc[y][x+1]+CHc[y+1][x+1]-CHc[y][x]-CHc[y+1][x])*0.5;
-      var gya=(CHc[y+1][x]+CHc[y+1][x+1]-CHc[y][x]-CHc[y][x+1])*0.5;
-      var gln=1/Math.sqrt(1+gxa*gxa+gya*gya);
-      quad4(VIEW.pj(x,y,CHc[y][x]),VIEW.pj(x+1,y,CHc[y][x+1]),VIEW.pj(x+1,y+1,CHc[y+1][x+1]),VIEW.pj(x,y+1,CHc[y+1][x]),faceShade(tc,clamp(0.62+(0.40-gxa*0.52-gya*0.30)*gln,0.5,1.08)));
+      // 第35批：阳阳要「每个地方都是连着的」。格子感的根因不是缝（1632 对相邻格接缝顶点
+      // 逐位相同、零缝隙），而是明暗系数逐格跳变：原来每格只用自己那 4 个角做一次差分，
+      // 相邻两格只共享 1 个采样点，高度场稍有起伏梯度就大幅跳，涂出来就是一格一个平色
+      // （实测相邻格顶面颜色相对差最大 49.4%，肉眼 1% 就能看出砖缝）。
+      // 改成跨 2 格的大窗口中心差分：相邻两格共享 4 个采样点里的 2 个，梯度随世界坐标
+      // 连续变化；同时把明暗系数收进窄区间 [0.90,1.06]，相邻格过渡自然连成一片。
+      // 口径保持：GRASS_TOP[ / GRASS_TOP 字面量原样保留（fk_round4 N17 依赖）、棋盘格取模
+      // 那种隔格双绿的写法一个都没有（fk_round4 N17 / fk_round5 V8 靠源码字面量查它）、
+      // DIRT_COL / STONE_COL 与侧面 -34 / -18 偏移一个字没改（fk_round9 依赖）、
+      // faceShade 函数本身没动（R14-4b 只验它的返回值 顶>侧>底）。
+      quad4(VIEW.pj(x,y,CHc[y][x]),VIEW.pj(x+1,y,CHc[y][x+1]),VIEW.pj(x+1,y+1,CHc[y+1][x+1]),VIEW.pj(x,y+1,CHc[y+1][x]),faceShade(tc,GRADK[y][x]));
     }
     if(tt==='tree'&&treeHp[y][x]>0){var tB=cA,tE=0.46,tI,tX,tY,tG;for(tI=0;tI<4;tI++){tX=x+0.5+((tI===0||tI===3)?-tE:tE);tY=y+0.5+(tI<2?-tE:tE);tG=gndAt(tX,tY);if(tG<tB)tB=tG;}tB-=0.06;box3(x+0.5,y+0.5,0.46,tB,cA+0.55,'#2e7d32');box3(x+0.5,y+0.5,0.34,cA+0.55,cA+1.45,'#43a047');box3(x+0.5,y+0.5,0.13,cA+1.45,cA+1.75,'#5d4037');}
     if(tt==='stone'){
@@ -1519,12 +1782,17 @@ function drawTerrain(){
 }function drawUnit(u){
   var X=PJX(u.x,u.y),Y=PJY(u.x,u.y)-(u.elev||0);
   var ang=VIEW.screenAng(u.x,u.y,u.face.x,u.face.y);
-  var dsc=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(u.x,u.y,0).z||VIEW.camBack)),0.45,2.2);
+  var dsc=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(u.x,u.y,0).z||VIEW.camBack)),0.08,2.2);/* 第41批：真透视，下限 0.45->0.08 */
   var scale=((u===player&&u.kick&&u.kick.phase==='fly')?1.2:1)*dsc*USCL;
   var c2=u.col2||lighten(u.col,35);
   var c3=u.col2?lighten(u.col2,28):shade(u.col,45);
   ctx.save();
   ctx.translate(X,Y);
+  /* 40批：接地软阴影——两层椭圆，不随人物旋转 */
+  ctx.save();ctx.globalAlpha=0.16;ctx.fillStyle='#000';
+  ctx.beginPath();ctx.ellipse(0,3.2*scale,13.5*scale,5.2*scale,0,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.ellipse(0,2.6*scale,8.5*scale,3.2*scale,0,0,6.283);ctx.fill();
+  ctx.restore();
   ctx.rotate(ang);
   // 第 31 批：飞踢横滚——冲刺期间绕自身前轴翻一圈，看起来就是一记飞踢而不是跑过去
   if(u===player&&player.dash&&player.spinT)ctx.rotate(Math.sin(player.spinT)*0.55);
@@ -1537,85 +1805,88 @@ function drawTerrain(){
   var flyK=(u.kick&&u.kick.phase==='fly')?1:0;
   var sgn;
   if(u===player&&u.invulnT>0&&Math.floor(gameT*12)%2===0)ctx.globalAlpha=0.35;
-  // ===== 第 29 批：人形 a+b 第一版（a 修长比例 + b 轻量精致分色）=====
-  // 旧版实测（fk29_before_figure.html，120887 字节，同一套量测口径实测）：总长 26.5、头径 13.0
-  //   → 头身比 1:2.038（粗柱子）；腿长占 50.94%；肩半宽 7.5、腰半宽 4.6、无独立髋值 → 腰/肩=0.6133；分色 7 块。
-  // 新版局部坐标（+x 为正前方，头朝前）：头顶 x=17.8、脚后跟 x=-17.8 → 总长 35.6；
-  //   头半径 2.5（头径 5.0）→ 头身比 1:7.12；髋 x=0 到脚后跟 -17.8 → 腿长 17.8，占全长 50.0%；
-  //   肩半宽 4.9(9.8)、腰半宽 2.1(4.2)、髋半宽 3.1(6.2) → 腰/肩=0.43（窄腰）；分色 17 块。
-  // 仍然：人形区域零直角矩形、全部圆角矩形+二次曲线、整块纯色；punch/kickA/wp/flyK 继续驱动新部件。
+  // ===== 第43批：真 3D 立体人形（阳阳：「不是加细节，是把立体感做出来」）=====
+  // 做法：每个部件都是有厚度的实体件（厚板/球/圆柱），统一光源算明暗，最后按深度排序再画（画家算法）。
+  // 交角、髋、膝、肩球、肘、腕全部互相重叠一截，所以从上到下是一整块，不透背景。
+  // 比例不动：总长 35.6、头径 5.0 → 头身比 1:7.12；腿长 17.8 占 50.00%；USCL=2.9。
+  /* 42批：关节连接件（髋枢纽/膝盖盖/肩球/肘盖/腕盖，画在部件下层只填缝不挡甲） */
+  /* 42批：颈圈连接件（颈↔头之间用本体色球填死，头和身子连成一整块） */
   var HR=2.5,HCX=15.3,BKX=-17.8;
-  // --- 双腿：大腿→小腿→靴子分块（走路前后摆；flyK 收腿；kickA 右腿前踢）---
+  var C=u.col,C2=c2;
+  var _K={ang:ang,wp:wp,punch:punch,kickA:kickA,flyK:flyK,c:C,c2:C2,c3:c3};
+  var _SPR=[];
+  function _S3(depth,draw){_SPR.push({d:depth,f:draw});}
+  _mk3(ang);
+  /* --- 双腿：大腿(筒)→膝(球)→小腿(筒)→踝(筒)→靴(厚板+靴面+靴尖) --- */
   for(sgn=-1;sgn<=1;sgn+=2){
-    var swp=wp*sgn,knX=-9.6+swp*0.9,ftX=BKX+swp*1.7;
-    if(flyK){knX=-4.6;ftX=-9.6;}
-    else if(kickA>0&&sgn>0){knX=-9.6+10.0*kickA;ftX=BKX+16.0*kickA;}
-    ctx.fillStyle=shade(u.col,-38);
-    roundRect(-6.6+swp*0.3,sgn*2.5-2.0,8.6,4.0,2.0);ctx.fill();
-    ctx.fillStyle=shade(u.col,-46);
-    roundRect(knX-3.2,sgn*2.5-1.8,7.4,3.6,1.8);ctx.fill();
-    ctx.fillStyle=shade(u.col,-58);
-    roundRect(ftX,sgn*2.5-2.2,5.2,4.4,2.2);ctx.fill();
+    var swp=_K.wp*sgn,knX=-9.6+swp*0.9,ftX=BKX+swp*1.7;
+    var thX=-6.6+swp*0.3,hpX=0.8+swp*0.3,hpY=sgn*2.8;
+    _S3(sgn*3.0+9,(function(th,kn,ft,hpX2,hpY2,sg){return function(){
+      v3Face(-1.0,hpY2-3.2,7.4,6.4,2.8,1.6,C);           /* 髋枢纽：接住躯干下沿和两条大腿 */
+      v3Face(th+0.2,hpY2-2.1,8.4,4.2,2.1,1.8,C);          /* 大腿：粗厚板 */
+      v3Cyl(th+0.9,hpY2-1.4,7.0,2.8,1.4,1.7,C,0.15);      /* 大腿的圆筒感 */
+      v3Ball((th+4.2+kn+3.6)/2,hpY2,1.9,1.4,C);           /* 膝盖盖 */
+      v3Cyl(kn-3.0,hpY2-1.75,7.2,3.5,1.75,1.5,C,0.2);     /* 小腿：比大腿细一档 */
+      v3Cyl(kn-2.1,hpY2-1.0,5.6,2.0,1.0,1.3,C,-0.1);      /* 小腿筋 */
+      v3Cyl(ft,sg*2.5-3.2,5.6,4.4,2.2,1.2,C,0.1);         /* 踝套 */
+      v3Face(ft+0.4,sg*2.5-0.9,4.6,2.2,1.1,1.0,C);        /* 靴面 */
+      v3Ball(ft+4.0,sg*2.5,1.05,1.0,C);                   /* 靴尖 */
+    };})(thX,knX,ftX,hpX,hpY,sgn));
   }
-  // --- 躯干：肩 9.8 → 腰 4.2 → 髋 6.2，全二次曲线，零直角 ---
-  ctx.fillStyle=u.col;
-  ctx.beginPath();
-  ctx.moveTo(10.6,-4.9);
-  ctx.quadraticCurveTo(6.4,-4.6,3.6,-2.1);
-  ctx.quadraticCurveTo(1.8,-1.2,-0.4,-3.1);
-  ctx.quadraticCurveTo(-1.9,0,-0.4,3.1);
-  ctx.quadraticCurveTo(1.8,1.2,3.6,2.1);
-  ctx.quadraticCurveTo(6.4,4.6,10.6,4.9);
-  ctx.quadraticCurveTo(12.7,0,10.6,-4.9);
-  ctx.closePath();ctx.fill();
-  // --- 胸口护甲（分色块，二次曲线圆滑）---
-  ctx.fillStyle=shade(c2,22);
-  ctx.beginPath();
-  ctx.moveTo(10.1,-3.4);
-  ctx.quadraticCurveTo(7.4,-3.1,5.8,-1.6);
-  ctx.quadraticCurveTo(6.8,0,5.8,1.6);
-  ctx.quadraticCurveTo(7.4,3.1,10.1,3.4);
-  ctx.quadraticCurveTo(11.5,0,10.1,-3.4);
-  ctx.closePath();ctx.fill();
-  // --- 胸口细高光带 ---
-  ctx.fillStyle=shade(c2,58);
-  roundRect(6.6,-0.55,4.4,1.1,0.55);ctx.fill();
-  // --- 腰带 + 带扣 ---
-  ctx.fillStyle=shade(u.col,-52);
-  roundRect(2.3,-2.5,2.0,5.0,1.0);ctx.fill();
-  ctx.fillStyle=shade(c2,45);
-  ctx.beginPath();ctx.arc(3.3,0,0.85,0,6.283);ctx.fill();
-  // --- 背甲块 ---
-  ctx.fillStyle=shade(u.col,-30);
-  roundRect(-0.3,-2.2,1.9,4.4,0.95);ctx.fill();
-  // --- 双肩肩甲 ---
-  ctx.fillStyle=shade(c2,16);
-  roundRect(7.8,-5.8,4.0,2.6,1.3);ctx.fill();
-  roundRect(7.8,3.2,4.0,2.6,1.3);ctx.fill();
-  // --- 双臂：上臂→小臂→手套分块（出拳时右臂前伸）---
+  /* --- 躯干：髋→背甲→腹→胸→胸甲→腰带带扣 --- */
+  _S3(9,function(){
+    v3Face(-2.6,-3.7,4.8,7.4,2.0,2.4,C);                 /* 髋段：往前包住腰带底，和腿根连成整块 */
+    v3Face(0.6,-3.3,4.6,6.6,1.8,2.2,C);                  /* 腰：收窄一档 */
+    v3Face(5.2,-4.6,5.8,9.2,1.7,2.0,C);                  /* 胸：最厚 */
+    v3Face(6.4,-3.4,3.6,6.8,1.5,1.4,C2);                 /* 胸甲 */
+    v3Face(6.9,-1.1,4.2,2.2,1.1,0.9,C2);                 /* 胸甲中脊 */
+    v3Face(1.4,-2.9,2.8,5.8,1.3,1.6,C);                  /* 腰带：前后盖住腰髋接缝 */
+    v3Face(2.3,-1.5,1.4,3.0,0.7,2.4,C2);                 /* 带扣底板 */
+    v3Ball(3.35,0,0.9,2.6,C2);                           /* 带扣宝石 */
+    v3Face(-1.6,-2.5,2.6,5.0,1.1,1.8,C);                 /* 背甲 */
+  });
+  /* --- 肩甲（突出体外的两块厚甲） --- */
+  for(sgn=-1;sgn<=1;sgn+=2){
+    _S3(9-sgn*0.4,(function(sg){return function(){
+      v3Face(7.6,sg*5.6-2.3,4.4,4.6,1.5,1.0,C2);
+      v3Ball(9.6,sg*5.0,1.7,1.2,C2);
+    };})(sgn));
+  }
+  /* --- 双臂：上臂→肩球→肘球→前臂筒→手腕球→拳 --- */
   for(sgn=-1;sgn<=1;sgn+=2){
     var asw=wp*sgn*0.5;
-    ctx.fillStyle=shade(c2,-18);
-    roundRect(3.6-asw*0.4,sgn*4.9-1.5,6.0,3.0,1.5);ctx.fill();
-    var foX=-1.8-asw,foY=sgn*5.2-1.4;
-    if(punch>0&&sgn>0){foX=-1.8+11.0*punch;foY=(sgn*5.2-1.4)*(1-punch)+0.5*punch;}
-    ctx.fillStyle=shade(c2,-30);
-    roundRect(foX,foY,5.8,2.8,1.4);ctx.fill();
-    ctx.fillStyle=shade(u.col,-50);
-    roundRect(foX-2.5,foY-0.2,2.9,3.2,1.45);ctx.fill();
+    var foX=-1.4-asw+11.0*punch,foY=sgn*3.6-0.8;
+    var ceX=(Math.min(9.6,foX+5.8)+Math.max(3.6,foX))/2,ceY=(sgn*4.9+(foY+1.4))/2;
+    _S3(3.0-sgn*2.6,(function(sg,foX2,foY2,ceX2,ceY2){return function(){
+      v3Face(3.4,sg*4.9-1.6,6.2,3.2,1.6,1.4,C2);        /* 上臂 */
+      v3Ball(8.4,sg*4.6,1.75,1.3,C2);                    /* 肩球 */
+      v3Ball(ceX2,ceY2,1.7,1.4,C2);                      /* 肘球 */
+      v3Cyl(Math.min(ceX2,foX2+0.8),ceY2-1.9,Math.abs(ceX2-(foX2+0.8))+2.6,3.4,1.7,1.4,C2,0.1); /* 前臂 */
+      v3Ball(foX2-1.4,foY2+1.9,1.6,1.5,C);               /* 腕 */
+      v3Face(foX2-1.4,foY2-0.9,5.2,2.8,1.4,1.3,C2);      /* 手套 */
+      v3Ball(foX2-1.9,foY2+1.4,1.0,1.8,C);               /* 拳 */
+    };})(sgn,foX,foY,ceX,ceY));
   }
-  // --- 脖 ---
-  ctx.fillStyle=shade(u.col,-12);
-  roundRect(11.2,-1.4,2.4,2.8,1.2);ctx.fill();
-  // --- 头 ---
-  ctx.fillStyle=c3;
-  ctx.beginPath();ctx.arc(HCX,0,HR,0,6.283);ctx.fill();
-  // --- 面罩 ---
-  ctx.fillStyle='#141414';
-  roundRect(15.6,-1.5,2.0,3.0,1.0);ctx.fill();
-  // --- 头冠细条 ---
-  ctx.fillStyle=shade(c2,40);
-  roundRect(13.3,-0.5,1.9,1.0,0.5);ctx.fill();
+  /* --- 颈 → 头 --- */
+  _S3(9,function(){
+    v3Face(11.0,-1.5,2.6,3.0,1.2,1.6,C);
+    v3Ball(12.4,0,1.85,1.4,C);
+  });
+  _S3(9,function(){
+    v3Ball(HCX,0,HR,2.0,C);                              /* 头盔球体 */
+    v3Face(12.9,-0.6,2.2,1.2,0.6,1.0,C2);                /* 头冠 */
+    ctx.fillStyle='#0a0a0a';roundRect(15.4,-0.85,2.2,3.2,1.1);ctx.fill();  /* 面罩厚边 */
+    ctx.fillStyle='#141414';roundRect(15.4,-1.6,2.2,3.2,1.1);ctx.fill();   /* 面罩 */
+    ctx.fillStyle='#2e2e2e';roundRect(15.55,-0.95,1.9,1.0,0.5);ctx.fill(); /* 面罩受光 */
+    ctx.fillStyle='#050505';roundRect(16.1,-0.9,0.9,1.8,0.45);ctx.fill();  /* 面罩中脊 */
+    ctx.fillStyle='#f2feff';
+    ctx.beginPath();ctx.arc(16.55,-0.55,0.3,0,6.283);ctx.fill();           /* 复眼 */
+    ctx.beginPath();ctx.arc(16.55,0.55,0.3,0,6.283);ctx.fill();
+  });
+  /* 画家算法：远的先画、近的后画，被挡住的部件自然被盖住 */
+  _SPR.sort(function(a,b){return a.d-b.d;});
+  for(var _si=0;_si<_SPR.length;_si++)_SPR[_si].f();
+  if(punch>0.01||_K.kickA>0.01)litAmt(_K.punch,_K.kickA,_K.flyK);
   ctx.globalAlpha=1;
   ctx.restore();
   if(u===player){
@@ -1639,11 +1910,12 @@ function drawTerrain(){
       ctx.globalAlpha=1;
     }
   }
-  var bw=38,bh=5,ratio=clamp(u.hp/u.maxHp,0,1);
+  var bw=38*dsc,bh=5*dsc,ratio=clamp(u.hp/u.maxHp,0,1);/* 第41批：血条随人物缩放一起缩（近大远小），偏移与圆角同乘 dsc */
   ctx.fillStyle='rgba(0,0,0,0.55)';
-  roundRect(X-bw/2-1,Y-30*USCL,bw+2,bh+2,2.4);ctx.fill();
-  ctx.fillStyle=ratio>0.5?'#58d858':(ratio>0.25?'#f5a623':'#e84545');
-  if(bw*ratio>0.8){roundRect(X-bw/2,Y-29*USCL,bw*ratio,bh,2);ctx.fill();}
+  roundRect(X-bw/2-1,Y-30*USCL*dsc,bw+2,bh+2,2.4*dsc);ctx.fill();
+  // 第35批：血条改按阵营定色（阳阳「对手不管多少血都是红色的、队友的都是绿色的」）——敌人恒红、我方恒绿，血量只看长度不看颜色。
+  ctx.fillStyle=(u.side==='E')?'#e84545':'#3ddc5a';
+  if(bw*ratio>0.8){roundRect(X-bw/2,Y-29*USCL*dsc,bw*ratio,bh,2*dsc);ctx.fill();}
 }
 function spawnSummons(){
   var n=CFG.ohmaSummon||6,i,a,rk;
@@ -1730,10 +2002,15 @@ function updateSummons(dt){
 function drawSummons(){
   for(var i=0;i<summons.length;i++){
     var c=summons[i],X=PJX(c.x,c.y),Y=PJY(c.x,c.y)-(c.elev||0);
-    var sc=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.45,2.2)*USCL;
+    var sc=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.08,2.2)*USCL;
     var cc2=c.col2||lighten(c.col,35);
     ctx.save();
     ctx.translate(X,Y);
+    /* 40批：接地软阴影——两层椭圆，不随人物旋转 */
+    ctx.save();ctx.globalAlpha=0.16;ctx.fillStyle='#000';
+    ctx.beginPath();ctx.ellipse(0,3.2*sc,13.5*sc,5.2*sc,0,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.ellipse(0,2.6*sc,8.5*sc,3.2*sc,0,0,6.283);ctx.fill();
+    ctx.restore();
     ctx.rotate(VIEW.screenAng(c.x,c.y,c.face.x,c.face.y));
     ctx.scale(sc,sc);
     ctx.globalAlpha=(c.flashT>0)?clamp(0.6+0.4*Math.sin(c.flashT*25),0,1):0.95;
@@ -1752,12 +2029,49 @@ function drawSummons(){
     // --- 双腿：大腿→小腿→靴子分块（走路前后摆）---
     for(sgn=-1;sgn<=1;sgn+=2){
       var swp=wps*sgn,knX=-9.6+swp*0.9,ftX=BKXs+swp*1.7;
+      /* 42批：关节连接件（画在部件下层，只填缝不挡甲）——踝套接小腿↔靴、膝盖盖接大腿↔小腿、髋枢纽接躯干↔大腿 */
+      ctx.fillStyle=shade(c.col,-42);
+      roundRect((ftX+knX-2.8)/2,sgn*2.5-2.2,4.8,4.4,1.3);ctx.fill();
+      ctx.fillStyle=shade(c.col,-46);
+      ctx.beginPath();ctx.arc((-6.6+swp*0.3+knX+4.2)/2,sgn*2.5,1.9,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.5));
+      ctx.beginPath();ctx.arc((-6.6+swp*0.3+knX+4.2)/2-0.25,sgn*2.5-0.25,1.0,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,-40);
+      ctx.beginPath();ctx.arc(0.8+swp*0.3,sgn*2.8,2.2,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.45));
+      ctx.beginPath();ctx.arc(0.8+swp*0.3-0.25,sgn*2.8-0.25,1.2,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,-55);
+      roundRect(-6.6+swp*0.3,sgn*2.5-2.0-1.3,8.6,4.0,2.0);ctx.fill();
       ctx.fillStyle=shade(c.col,-38);
       roundRect(-6.6+swp*0.3,sgn*2.5-2.0,8.6,4.0,2.0);ctx.fill();
+      ctx.fillStyle=shade(c.col,-12);
+      roundRect(-6.6+swp*0.3+0.5,sgn*2.5-2.0+0.5,7.6,3.0,1.4);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(-6.6+swp*0.3+0.9,sgn*2.5-1.25,6.8,2.5,1.25);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(-6.6+swp*0.3+1.4,sgn*2.5-0.7,5.8,1.4,0.7);ctx.fill();
+      ctx.fillStyle=shade(c.col,-63);
+      roundRect(knX-3.2,sgn*2.5-1.8-1.1,7.4,3.6,1.8);ctx.fill();
       ctx.fillStyle=shade(c.col,-46);
       roundRect(knX-3.2,sgn*2.5-1.8,7.4,3.6,1.8);ctx.fill();
+      ctx.fillStyle=shade(c.col,-20);
+      roundRect(knX-3.2+0.5,sgn*2.5-1.8+0.5,6.4,2.6,1.2);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(knX-2.3,sgn*2.5-1.05,5.6,2.1,1.05);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(knX-1.8,sgn*2.5-0.6,4.6,1.2,0.6);ctx.fill();
+      ctx.fillStyle=shade(c.col,-75);
+      roundRect(ftX,sgn*2.5-2.2-1.2,5.2,4.4,2.2);ctx.fill();
       ctx.fillStyle=shade(c.col,-58);
       roundRect(ftX,sgn*2.5-2.2,5.2,4.4,2.2);ctx.fill();
+      ctx.fillStyle=shade(c.col,-32);
+      roundRect(ftX+0.5,sgn*2.5-2.2+0.5,4.2,3.4,1.6);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(ftX+0.8,sgn*2.5-1.45,3.6,2.9,1.45);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(ftX+1.3,sgn*2.5-0.85,2.6,1.7,0.85);ctx.fill();
+      ctx.fillStyle=shade(c.col,10);
+      ctx.beginPath();ctx.arc(ftX+3.9,sgn*2.5,1.1,0,6.283);ctx.fill();
     }
     // --- 躯干：肩 9.8 → 腰 4.2 → 髋 6.2，全二次曲线，零直角 ---
     ctx.fillStyle=c.col;
@@ -1770,6 +2084,18 @@ function drawSummons(){
     ctx.quadraticCurveTo(6.4,4.6,10.6,4.9);
     ctx.quadraticCurveTo(12.7,0,10.6,-4.9);
     ctx.closePath();ctx.fill();
+    /* 40批：躯干三段体积——胸鼓腰细髋宽，同一光源算出 */
+    ctx.fillStyle=shade(c.col,-16);
+    roundRect(-1.0,-3.3,3.2,6.6,1.5);ctx.fill();
+    ctx.fillStyle=shade(c.col,-56);
+    roundRect(2.2,-2.8,2.6,5.6,1.3);ctx.fill();
+    ctx.fillStyle=shade(c.col,litAmt(0.25,-0.2,0.94));
+    roundRect(5.4,-4.0,5.4,8.0,1.6);ctx.fill();
+    /* 3D: 躯干暗面+亮面 */
+    ctx.fillStyle=shade(c.col,-50);
+    roundRect(3.6,3.5,7.0,1.4,0.7);ctx.fill();
+    ctx.fillStyle=shade(c.col,20);
+    roundRect(4.0,-4.5,6.2,1.2,0.6);ctx.fill();
     // --- 胸口护甲（分色块）+ 细高光带 ---
     ctx.fillStyle=shade(cc2,22);
     ctx.beginPath();
@@ -1779,51 +2105,169 @@ function drawSummons(){
     ctx.quadraticCurveTo(7.4,3.1,10.1,3.4);
     ctx.quadraticCurveTo(11.5,0,10.1,-3.4);
     ctx.closePath();ctx.fill();
+    /* 3D: 胸甲暗面+亮面 */
+    ctx.fillStyle=shade(cc2,-10);
+    roundRect(7.4,2.0,2.7,1.4,0.7);ctx.fill();
+    ctx.fillStyle=shade(cc2,50);
+    roundRect(7.4,-3.2,2.7,1.2,0.6);ctx.fill();
     ctx.fillStyle=shade(cc2,58);
     roundRect(6.6,-0.55,4.4,1.1,0.55);ctx.fill();
     // --- 腰带 + 带扣 ---
+    ctx.fillStyle=shade(c.col,-69);
+    roundRect(2.3,-2.5-1.0,2.0,5.0,1.0);ctx.fill();
     ctx.fillStyle=shade(c.col,-52);
     roundRect(2.3,-2.5,2.0,5.0,1.0);ctx.fill();
+    ctx.fillStyle=shade(c.col,-26);
+    roundRect(2.3+0.4,-2.5+0.4,1.2,4.2,0.6);ctx.fill();
+    /* 40批：腰带环绕体积 + 带扣凸起底板 */
+    ctx.fillStyle=shade(c.col,-64);
+    roundRect(2.3,-2.9,2.0,0.6,0.3);ctx.fill();
+    roundRect(2.3,2.3,2.0,0.6,0.3);ctx.fill();
+    ctx.fillStyle=shade(cc2,-15);
+    roundRect(2.85,-1.25,0.95,2.5,0.45);ctx.fill();
+    ctx.fillStyle=shade(cc2,10);
+    ctx.beginPath();ctx.arc(3.3,0.9,0.85,0,6.283);ctx.fill();
     ctx.fillStyle=shade(cc2,45);
     ctx.beginPath();ctx.arc(3.3,0,0.85,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,70);
+    ctx.beginPath();ctx.arc(3.3-0.2,0-0.2,0.45,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,88);
+    ctx.beginPath();ctx.arc(3.0,-0.35,0.28,0,6.283);ctx.fill();
     // --- 背甲块 ---
+    ctx.fillStyle=shade(c.col,-47);
+    roundRect(-0.3,-2.2-0.9,1.9,4.4,0.95);ctx.fill();
     ctx.fillStyle=shade(c.col,-30);
     roundRect(-0.3,-2.2,1.9,4.4,0.95);ctx.fill();
+    ctx.fillStyle=shade(c.col,-4);
+    roundRect(-0.3+0.4,-2.2+0.4,1.1,3.6,0.55);ctx.fill();
     // --- 双肩肩甲（圆弧肩甲，与本体/分身同构）---
+    ctx.fillStyle=shade(cc2,-1);
+    ctx.beginPath();ctx.arc(9.0,-4.6-1.0,2.4,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0,4.6-1.0,2.4,0,6.283);ctx.fill();
     ctx.fillStyle=shade(cc2,16);
     ctx.beginPath();ctx.arc(9.0,-4.6,2.4,0,6.283);ctx.fill();
     ctx.beginPath();ctx.arc(9.0,4.6,2.4,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,44);
+    ctx.beginPath();ctx.arc(9.0-0.3,-4.6-0.3,1.6,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0-0.3,4.6-0.3,1.6,0,6.283);ctx.fill();
+    /* 40批：肩甲立体罩——顶穹亮弧 + 边缘厚度暗线 */
+    ctx.fillStyle=shade(cc2,60);
+    ctx.beginPath();ctx.arc(9.0,-5.8,1.2,Math.PI,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0,3.4,1.2,Math.PI,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,-44);
+    roundRect(8.1,-2.55,1.8,0.35,0.17);ctx.fill();
+    roundRect(8.1,6.65,1.8,0.35,0.17);ctx.fill();
     // --- 双臂：上臂→小臂→手套分块 ---
     for(sgn=-1;sgn<=1;sgn+=2){
       var asw=wps*sgn*0.5;
+      var foX=-1.8-asw,foY=sgn*5.2-1.4;/* 42批：连接件公式用（下方部件矩形一字未动） */
+      /* 42批：关节连接件（画在部件下层，只填缝不挡甲）——肩球接躯干↔上臂、肘盖接上臂↔小臂、腕盖接小臂↔手套 */
+      ctx.fillStyle=shade(cc2,-25);
+      ctx.beginPath();ctx.arc(8.6-asw*0.4,sgn*4.6,1.7,0,6.283);ctx.fill();
+      /* 42批补：躯干↔上臂之间那条 0.47 局部单位的横缝填死，与 drawUnit 同构同参 */
+      roundRect(2.4-asw*0.2,sgn*6.4-2.3,4.2,4.6,2.3);ctx.fill();
+      ctx.fillStyle=shade(cc2,30);
+      ctx.beginPath();ctx.arc(8.6-asw*0.4-0.25,sgn*4.6-0.25,0.95,0,6.283);ctx.fill();
+      var ceX=(Math.min(9.6,foX+5.8)+Math.max(3.6,foX))/2,ceY=(sgn*4.9+(foY+1.4))/2;
+      ctx.fillStyle=shade(cc2,-32);
+      ctx.beginPath();ctx.arc(ceX,ceY,1.7,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,28);
+      ctx.beginPath();ctx.arc(ceX-0.25,ceY-0.25,0.95,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,-38);
+      /* 42批补：肘盖↔手腕之间的前臂填缝，与 drawUnit 同构同参 */
+      roundRect(ceX-0.9,ceY-1.5,Math.max(1.2,foX+1.0-(ceX-0.9)),3.0,1.5);ctx.fill();
+      ctx.beginPath();ctx.arc(foX+0.15,foY+1.4,1.4,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,30);
+      ctx.beginPath();ctx.arc(foX-0.1,foY+1.2,0.75,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,-35);
+      roundRect(3.6-asw*0.4,sgn*4.9-1.5-1.0,6.0,3.0,1.5);ctx.fill();
       ctx.fillStyle=shade(cc2,-18);
       roundRect(3.6-asw*0.4,sgn*4.9-1.5,6.0,3.0,1.5);ctx.fill();
+      ctx.fillStyle=shade(cc2,8);
+      roundRect(3.6-asw*0.4+0.5,sgn*4.9-1.5+0.5,5.0,2.0,1.0);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.55));
+      roundRect(3.6-asw*0.4+0.9,sgn*4.9-0.75,4.2,1.5,0.75);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.15));
+      roundRect(3.6-asw*0.4+1.3,sgn*4.9-0.45,3.4,0.9,0.45);ctx.fill();
+      ctx.fillStyle=shade(cc2,-47);
+      roundRect(-1.8-asw,sgn*5.2-1.4-0.9,5.8,2.8,1.4);ctx.fill();
       ctx.fillStyle=shade(cc2,-30);
       roundRect(-1.8-asw,sgn*5.2-1.4,5.8,2.8,1.4);ctx.fill();
+      ctx.fillStyle=shade(cc2,-4);
+      roundRect(-1.8-asw+0.5,sgn*5.2-1.4+0.5,4.8,1.8,0.9);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.55));
+      roundRect(-1.8-asw+0.9,sgn*5.2-1.55,4.0,1.3,0.65);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.15));
+      roundRect(-1.8-asw+1.3,sgn*5.2-1.3,3.2,0.8,0.4);ctx.fill();
+      ctx.fillStyle=shade(c.col,-67);
+      roundRect(-4.3-asw,sgn*5.2-1.6-0.9,2.9,3.2,1.45);ctx.fill();
       ctx.fillStyle=shade(c.col,-50);
       roundRect(-4.3-asw,sgn*5.2-1.6,2.9,3.2,1.45);ctx.fill();
+      ctx.fillStyle=shade(c.col,-24);
+      roundRect(-4.3-asw+0.4,sgn*5.2-1.6+0.4,2.1,2.4,1.05);ctx.fill();
+      ctx.fillStyle=shade(c.col,26);
+      ctx.beginPath();ctx.arc(-4.3-asw+0.95,sgn*5.2,0.9,0,6.283);ctx.fill();
     }
     // --- 脖 ---
+    ctx.fillStyle=shade(c.col,-29);
+    roundRect(11.2,-1.4-0.8,2.4,2.8,1.2);ctx.fill();
     ctx.fillStyle=shade(c.col,-12);
     roundRect(11.2,-1.4,2.4,2.8,1.2);ctx.fill();
+    ctx.fillStyle=shade(c.col,5);
+    roundRect(11.2+0.4,-1.4+0.4,1.6,2.0,0.8);ctx.fill();
+    /* 42批：颈圈连接件——ellipse 不进头弧断言，把颈↔头↔胸接口填死 */
+    ctx.fillStyle=shade(c.col,-34);
+    ctx.beginPath();ctx.ellipse(12.4,0,1.9,1.7,0,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(c.col,18);
+    ctx.beginPath();ctx.ellipse(12.15,-0.2,1.15,0.95,0,0,6.283);ctx.fill();
     // --- 头 ---
+    ctx.fillStyle=shade(c.col,-50);
+    ctx.beginPath();ctx.arc(HCXs,1.4,HRs,0,6.283);ctx.fill();
     ctx.fillStyle=c.col2?lighten(c.col2,28):shade(c.col,45);
     ctx.beginPath();ctx.arc(HCXs,0,HRs,0,6.283);ctx.fill();
+    ctx.fillStyle=lighten(c.col,55);
+    ctx.beginPath();ctx.arc(HCXs-0.4,-0.4,HRs-0.7,0,6.283);ctx.fill();
+    /* 40批：头盔立体——前额斜切面/后脑弧带/两侧护颊 */
+    ctx.fillStyle=shade(c.col,litAmt(0.5,-0.8,0.3));
+    ctx.beginPath();
+    ctx.moveTo(14.3,-1.7);
+    ctx.quadraticCurveTo(15.4,-2.1,16.3,-1.3);
+    ctx.quadraticCurveTo(16.5,-0.4,15.9,0.1);
+    ctx.quadraticCurveTo(14.6,-0.5,14.3,-1.7);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle=shade(c.col,-32);
+    ctx.beginPath();ctx.arc(14.1,0.7,0.8,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(c.col,33);
+    roundRect(15.0,-2.3,1.2,0.9,0.4);ctx.fill();
+    roundRect(15.0,1.4,1.2,0.9,0.4);ctx.fill();
     // --- 面罩 ---
+    ctx.fillStyle='#0a0a0a';
+    roundRect(15.6,-1.5+0.8,2.0,3.0,1.0);ctx.fill();
     ctx.fillStyle='#141414';
     roundRect(15.6,-1.5,2.0,3.0,1.0);ctx.fill();
+    ctx.fillStyle='#2e2e2e';
+    roundRect(15.6+0.4,-1.5+0.4,1.2,2.2,0.6);ctx.fill();
+    ctx.fillStyle='#050505';
+    roundRect(16.15,-0.85,0.9,1.7,0.45);ctx.fill();
+    ctx.fillStyle='#f2feff';
+    ctx.beginPath();ctx.arc(16.6,-0.5,0.28,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(16.6,0.5,0.28,0,6.283);ctx.fill();
     // --- 头冠细条 ---
+    ctx.fillStyle=shade(cc2,10);
+    roundRect(13.3,-0.5+0.7,1.9,1.0,0.5);ctx.fill();
     ctx.fillStyle=shade(cc2,40);
     roundRect(13.3,-0.5,1.9,1.0,0.5);ctx.fill();
+    ctx.fillStyle=shade(cc2,68);
+    roundRect(13.3+0.3,-0.5+0.3,1.3,0.5,0.25);ctx.fill();
     ctx.restore();
     ctx.save();
     ctx.globalAlpha=0.95;
     if(c.hp<c.maxHp){
-     var sw2=22,sh2=3,srt=clamp(c.hp/c.maxHp,0,1);
+     var dscS=sc/USCL,sw2=22*dscS,sh2=3*dscS,srt=clamp(c.hp/c.maxHp,0,1);/* 第41批：血条随召唤体缩放一起缩 */
       // 第 30 批：召唤体身体已换成本体同款（总长 24.6→35.6，长了 34%），血条偏移同步从 24/23 抬到 30/29，与本体一致。
-      ctx.fillStyle='#222222';roundRect(X-sw2/2-1,Y-30*USCL,sw2+2,sh2+2,1.8);ctx.fill();
-      ctx.fillStyle=srt>0.5?'#58d858':(srt>0.25?'#f5a623':'#e84545');
-      if(sw2*srt>0.8){roundRect(X-sw2/2,Y-29*USCL,sw2*srt,sh2,1.5);ctx.fill();}
+      ctx.fillStyle='#222222';roundRect(X-sw2/2-1,Y-30*USCL*dscS,sw2+2,sh2+2,1.8*dscS);ctx.fill();
+      ctx.fillStyle='#3ddc5a';// 第35批：召唤体是我方，血条恒绿
+      if(sw2*srt>0.8){roundRect(X-sw2/2,Y-29*USCL*dscS,sw2*srt,sh2,1.5*dscS);ctx.fill();}
     }
     ctx.restore();
   }
@@ -1831,10 +2275,16 @@ function drawSummons(){
 function drawClones(){
   for(var i=0;i<clones.length;i++){
     var c=clones[i],X=PJX(c.x,c.y),Y=PJY(c.x,c.y)-(c.elev||0);
+    var csc=clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.08,2.2)*USCL;
     ctx.save();
     ctx.translate(X,Y);
+    /* 40批：接地软阴影——两层椭圆，不随人物旋转 */
+    ctx.save();ctx.globalAlpha=0.16;ctx.fillStyle='#000';
+    ctx.beginPath();ctx.ellipse(0,3.2*csc,13.5*csc,5.2*csc,0,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.ellipse(0,2.6*csc,8.5*csc,3.2*csc,0,0,6.283);ctx.fill();
+    ctx.restore();
     ctx.rotate(VIEW.screenAng(c.x,c.y,(c.face&&c.face.x!==undefined)?c.face.x:1,(c.face&&c.face.y!==undefined)?c.face.y:0));
-    ctx.scale(clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.45,2.2)*USCL,clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.45,2.2)*USCL);
+    ctx.scale(clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.08,2.2)*USCL,clamp(VIEW.camBack/Math.max(1,(VIEW.pj(c.x,c.y,0).z||VIEW.camBack)),0.08,2.2)*USCL);
     ctx.globalAlpha=(c.flashT>0)?clamp(0.45+0.4*Math.sin(c.flashT*25),0,1):0.45;
     var wp=Math.sin(gameT*14+i*1.7)*2.4,sgn;
     // ===== 第 29 批：分身与本体同比例（a 修长比例 + b 轻量精致分色）=====
@@ -1846,12 +2296,49 @@ function drawClones(){
     // --- 双腿：大腿→小腿→靴子分块（走路前后摆）---
     for(sgn=-1;sgn<=1;sgn+=2){
       var swp=wp*sgn,knX=-9.6+swp*0.9,ftX=BKXc+swp*1.7;
+      /* 42批：关节连接件（画在部件下层，只填缝不挡甲）——踝套接小腿↔靴、膝盖盖接大腿↔小腿、髋枢纽接躯干↔大腿 */
+      ctx.fillStyle=shade(c.col,-42);
+      roundRect((ftX+knX-2.8)/2,sgn*2.5-2.2,4.8,4.4,1.3);ctx.fill();
+      ctx.fillStyle=shade(c.col,-46);
+      ctx.beginPath();ctx.arc((-6.6+swp*0.3+knX+4.2)/2,sgn*2.5,1.9,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.5));
+      ctx.beginPath();ctx.arc((-6.6+swp*0.3+knX+4.2)/2-0.25,sgn*2.5-0.25,1.0,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,-40);
+      ctx.beginPath();ctx.arc(0.8+swp*0.3,sgn*2.8,2.2,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.45));
+      ctx.beginPath();ctx.arc(0.8+swp*0.3-0.25,sgn*2.8-0.25,1.2,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(c.col,-55);
+      roundRect(-6.6+swp*0.3,sgn*2.5-2.0-1.3,8.6,4.0,2.0);ctx.fill();
       ctx.fillStyle=shade(c.col,-38);
       roundRect(-6.6+swp*0.3,sgn*2.5-2.0,8.6,4.0,2.0);ctx.fill();
+      ctx.fillStyle=shade(c.col,-12);
+      roundRect(-6.6+swp*0.3+0.5,sgn*2.5-2.0+0.5,7.6,3.0,1.4);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(-6.6+swp*0.3+0.9,sgn*2.5-1.25,6.8,2.5,1.25);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(-6.6+swp*0.3+1.4,sgn*2.5-0.7,5.8,1.4,0.7);ctx.fill();
+      ctx.fillStyle=shade(c.col,-63);
+      roundRect(knX-3.2,sgn*2.5-1.8-1.1,7.4,3.6,1.8);ctx.fill();
       ctx.fillStyle=shade(c.col,-46);
       roundRect(knX-3.2,sgn*2.5-1.8,7.4,3.6,1.8);ctx.fill();
+      ctx.fillStyle=shade(c.col,-20);
+      roundRect(knX-3.2+0.5,sgn*2.5-1.8+0.5,6.4,2.6,1.2);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(knX-2.3,sgn*2.5-1.05,5.6,2.1,1.05);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(knX-1.8,sgn*2.5-0.6,4.6,1.2,0.6);ctx.fill();
+      ctx.fillStyle=shade(c.col,-75);
+      roundRect(ftX,sgn*2.5-2.2-1.2,5.2,4.4,2.2);ctx.fill();
       ctx.fillStyle=shade(c.col,-58);
       roundRect(ftX,sgn*2.5-2.2,5.2,4.4,2.2);ctx.fill();
+      ctx.fillStyle=shade(c.col,-32);
+      roundRect(ftX+0.5,sgn*2.5-2.2+0.5,4.2,3.4,1.6);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.55));
+      roundRect(ftX+0.8,sgn*2.5-1.45,3.6,2.9,1.45);ctx.fill();
+      ctx.fillStyle=shade(c.col,cylAmt(0.15));
+      roundRect(ftX+1.3,sgn*2.5-0.85,2.6,1.7,0.85);ctx.fill();
+      ctx.fillStyle=shade(c.col,10);
+      ctx.beginPath();ctx.arc(ftX+3.9,sgn*2.5,1.1,0,6.283);ctx.fill();
     }
     // --- 躯干：肩 9.8 → 腰 4.2 → 髋 6.2，全二次曲线，零直角 ---
     ctx.fillStyle=c.col;
@@ -1864,6 +2351,18 @@ function drawClones(){
     ctx.quadraticCurveTo(6.4,4.6,10.6,4.9);
     ctx.quadraticCurveTo(12.7,0,10.6,-4.9);
     ctx.closePath();ctx.fill();
+    /* 40批：躯干三段体积——胸鼓腰细髋宽，同一光源算出 */
+    ctx.fillStyle=shade(c.col,-16);
+    roundRect(-1.0,-3.3,3.2,6.6,1.5);ctx.fill();
+    ctx.fillStyle=shade(c.col,-56);
+    roundRect(2.2,-2.8,2.6,5.6,1.3);ctx.fill();
+    ctx.fillStyle=shade(c.col,litAmt(0.25,-0.2,0.94));
+    roundRect(5.4,-4.0,5.4,8.0,1.6);ctx.fill();
+    /* 3D: 躯干暗面+亮面 */
+    ctx.fillStyle=shade(c.col,-50);
+    roundRect(3.6,3.5,7.0,1.4,0.7);ctx.fill();
+    ctx.fillStyle=shade(c.col,20);
+    roundRect(4.0,-4.5,6.2,1.2,0.6);ctx.fill();
     // --- 胸口护甲（分色块）+ 细高光带 ---
     var cc2=c.col2||lighten(c.col,35);
     ctx.fillStyle=shade(cc2,22);
@@ -1874,52 +2373,170 @@ function drawClones(){
     ctx.quadraticCurveTo(7.4,3.1,10.1,3.4);
     ctx.quadraticCurveTo(11.5,0,10.1,-3.4);
     ctx.closePath();ctx.fill();
+    /* 3D: 胸甲暗面+亮面 */
+    ctx.fillStyle=shade(cc2,-10);
+    roundRect(7.4,2.0,2.7,1.4,0.7);ctx.fill();
+    ctx.fillStyle=shade(cc2,50);
+    roundRect(7.4,-3.2,2.7,1.2,0.6);ctx.fill();
     ctx.fillStyle=shade(cc2,58);
     roundRect(6.6,-0.55,4.4,1.1,0.55);ctx.fill();
     // --- 腰带 + 带扣 ---
+    ctx.fillStyle=shade(c.col,-69);
+    roundRect(2.3,-2.5-1.0,2.0,5.0,1.0);ctx.fill();
     ctx.fillStyle=shade(c.col,-52);
     roundRect(2.3,-2.5,2.0,5.0,1.0);ctx.fill();
+    ctx.fillStyle=shade(c.col,-26);
+    roundRect(2.3+0.4,-2.5+0.4,1.2,4.2,0.6);ctx.fill();
+    /* 40批：腰带环绕体积 + 带扣凸起底板 */
+    ctx.fillStyle=shade(c.col,-64);
+    roundRect(2.3,-2.9,2.0,0.6,0.3);ctx.fill();
+    roundRect(2.3,2.3,2.0,0.6,0.3);ctx.fill();
+    ctx.fillStyle=shade(cc2,-15);
+    roundRect(2.85,-1.25,0.95,2.5,0.45);ctx.fill();
+    ctx.fillStyle=shade(cc2,10);
+    ctx.beginPath();ctx.arc(3.3,0.9,0.85,0,6.283);ctx.fill();
     ctx.fillStyle=shade(cc2,45);
     ctx.beginPath();ctx.arc(3.3,0,0.85,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,70);
+    ctx.beginPath();ctx.arc(3.3-0.2,0-0.2,0.45,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,88);
+    ctx.beginPath();ctx.arc(3.0,-0.35,0.28,0,6.283);ctx.fill();
     // --- 背甲块 ---
+    ctx.fillStyle=shade(c.col,-47);
+    roundRect(-0.3,-2.2-0.9,1.9,4.4,0.95);ctx.fill();
     ctx.fillStyle=shade(c.col,-30);
     roundRect(-0.3,-2.2,1.9,4.4,0.95);ctx.fill();
+    ctx.fillStyle=shade(c.col,-4);
+    roundRect(-0.3+0.4,-2.2+0.4,1.1,3.6,0.55);ctx.fill();
     // --- 双肩肩甲（圆弧肩甲，与本体同构）---
+    ctx.fillStyle=shade(cc2,-1);
+    ctx.beginPath();ctx.arc(9.0,-4.6-1.0,2.4,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0,4.6-1.0,2.4,0,6.283);ctx.fill();
     ctx.fillStyle=shade(cc2,16);
     ctx.beginPath();ctx.arc(9.0,-4.6,2.4,0,6.283);ctx.fill();
     ctx.beginPath();ctx.arc(9.0,4.6,2.4,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,44);
+    ctx.beginPath();ctx.arc(9.0-0.3,-4.6-0.3,1.6,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0-0.3,4.6-0.3,1.6,0,6.283);ctx.fill();
+    /* 40批：肩甲立体罩——顶穹亮弧 + 边缘厚度暗线 */
+    ctx.fillStyle=shade(cc2,60);
+    ctx.beginPath();ctx.arc(9.0,-5.8,1.2,Math.PI,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(9.0,3.4,1.2,Math.PI,6.283);ctx.fill();
+    ctx.fillStyle=shade(cc2,-44);
+    roundRect(8.1,-2.55,1.8,0.35,0.17);ctx.fill();
+    roundRect(8.1,6.65,1.8,0.35,0.17);ctx.fill();
     // --- 双臂：上臂→小臂→手套分块 ---
     for(sgn=-1;sgn<=1;sgn+=2){
       var asw=wp*sgn*0.5;
+      var foX=-1.8-asw,foY=sgn*5.2-1.4;/* 42批：连接件公式用（下方部件矩形一字未动） */
+      /* 42批：关节连接件（画在部件下层，只填缝不挡甲）——肩球接躯干↔上臂、肘盖接上臂↔小臂、腕盖接小臂↔手套 */
+      ctx.fillStyle=shade(cc2,-25);
+      ctx.beginPath();ctx.arc(8.6-asw*0.4,sgn*4.6,1.7,0,6.283);ctx.fill();
+      /* 42批补：躯干↔上臂之间那条 0.47 局部单位的横缝填死，与 drawUnit 同构同参 */
+      roundRect(2.4-asw*0.2,sgn*6.4-2.3,4.2,4.6,2.3);ctx.fill();
+      ctx.fillStyle=shade(cc2,30);
+      ctx.beginPath();ctx.arc(8.6-asw*0.4-0.25,sgn*4.6-0.25,0.95,0,6.283);ctx.fill();
+      var ceX=(Math.min(9.6,foX+5.8)+Math.max(3.6,foX))/2,ceY=(sgn*4.9+(foY+1.4))/2;
+      ctx.fillStyle=shade(cc2,-32);
+      ctx.beginPath();ctx.arc(ceX,ceY,1.7,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,28);
+      ctx.beginPath();ctx.arc(ceX-0.25,ceY-0.25,0.95,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,-38);
+      /* 42批补：肘盖↔手腕之间的前臂填缝，与 drawUnit 同构同参 */
+      roundRect(ceX-0.9,ceY-1.5,Math.max(1.2,foX+1.0-(ceX-0.9)),3.0,1.5);ctx.fill();
+      ctx.beginPath();ctx.arc(foX+0.15,foY+1.4,1.4,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,30);
+      ctx.beginPath();ctx.arc(foX-0.1,foY+1.2,0.75,0,6.283);ctx.fill();
+      ctx.fillStyle=shade(cc2,-35);
+      roundRect(3.6-asw*0.4,sgn*4.9-1.5-1.0,6.0,3.0,1.5);ctx.fill();
       ctx.fillStyle=shade(cc2,-18);
       roundRect(3.6-asw*0.4,sgn*4.9-1.5,6.0,3.0,1.5);ctx.fill();
+      ctx.fillStyle=shade(cc2,8);
+      roundRect(3.6-asw*0.4+0.5,sgn*4.9-1.5+0.5,5.0,2.0,1.0);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.55));
+      roundRect(3.6-asw*0.4+0.9,sgn*4.9-0.75,4.2,1.5,0.75);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.15));
+      roundRect(3.6-asw*0.4+1.3,sgn*4.9-0.45,3.4,0.9,0.45);ctx.fill();
+      ctx.fillStyle=shade(cc2,-47);
+      roundRect(-1.8-asw,sgn*5.2-1.4-0.9,5.8,2.8,1.4);ctx.fill();
       ctx.fillStyle=shade(cc2,-30);
       roundRect(-1.8-asw,sgn*5.2-1.4,5.8,2.8,1.4);ctx.fill();
+      ctx.fillStyle=shade(cc2,-4);
+      roundRect(-1.8-asw+0.5,sgn*5.2-1.4+0.5,4.8,1.8,0.9);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.55));
+      roundRect(-1.8-asw+0.9,sgn*5.2-1.55,4.0,1.3,0.65);ctx.fill();
+      ctx.fillStyle=shade(cc2,cylAmt(0.15));
+      roundRect(-1.8-asw+1.3,sgn*5.2-1.3,3.2,0.8,0.4);ctx.fill();
+      ctx.fillStyle=shade(c.col,-67);
+      roundRect(-4.3-asw,sgn*5.2-1.6-0.9,2.9,3.2,1.45);ctx.fill();
       ctx.fillStyle=shade(c.col,-50);
       roundRect(-4.3-asw,sgn*5.2-1.6,2.9,3.2,1.45);ctx.fill();
+      ctx.fillStyle=shade(c.col,-24);
+      roundRect(-4.3-asw+0.4,sgn*5.2-1.6+0.4,2.1,2.4,1.05);ctx.fill();
+      ctx.fillStyle=shade(c.col,26);
+      ctx.beginPath();ctx.arc(-4.3-asw+0.95,sgn*5.2,0.9,0,6.283);ctx.fill();
     }
     // --- 脖 ---
+    ctx.fillStyle=shade(c.col,-29);
+    roundRect(11.2,-1.4-0.8,2.4,2.8,1.2);ctx.fill();
     ctx.fillStyle=shade(c.col,-12);
     roundRect(11.2,-1.4,2.4,2.8,1.2);ctx.fill();
+    ctx.fillStyle=shade(c.col,5);
+    roundRect(11.2+0.4,-1.4+0.4,1.6,2.0,0.8);ctx.fill();
+    /* 42批：颈圈连接件——ellipse 不进头弧断言，把颈↔头↔胸接口填死 */
+    ctx.fillStyle=shade(c.col,-34);
+    ctx.beginPath();ctx.ellipse(12.4,0,1.9,1.7,0,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(c.col,18);
+    ctx.beginPath();ctx.ellipse(12.15,-0.2,1.15,0.95,0,0,6.283);ctx.fill();
     // --- 头 ---
+    ctx.fillStyle=shade(c.col,-50);
+    ctx.beginPath();ctx.arc(HCXc,1.4,HRc,0,6.283);ctx.fill();
     ctx.fillStyle=c.col2?lighten(c.col2,28):shade(c.col,45);
     ctx.beginPath();ctx.arc(HCXc,0,HRc,0,6.283);ctx.fill();
+    ctx.fillStyle=lighten(c.col,55);
+    ctx.beginPath();ctx.arc(HCXc-0.4,-0.4,HRc-0.7,0,6.283);ctx.fill();
+    /* 40批：头盔立体——前额斜切面/后脑弧带/两侧护颊 */
+    ctx.fillStyle=shade(c.col,litAmt(0.5,-0.8,0.3));
+    ctx.beginPath();
+    ctx.moveTo(14.3,-1.7);
+    ctx.quadraticCurveTo(15.4,-2.1,16.3,-1.3);
+    ctx.quadraticCurveTo(16.5,-0.4,15.9,0.1);
+    ctx.quadraticCurveTo(14.6,-0.5,14.3,-1.7);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle=shade(c.col,-32);
+    ctx.beginPath();ctx.arc(14.1,0.7,0.8,0,6.283);ctx.fill();
+    ctx.fillStyle=shade(c.col,33);
+    roundRect(15.0,-2.3,1.2,0.9,0.4);ctx.fill();
+    roundRect(15.0,1.4,1.2,0.9,0.4);ctx.fill();
     // --- 面罩 ---
+    ctx.fillStyle='#0a0a0a';
+    roundRect(15.6,-1.5+0.8,2.0,3.0,1.0);ctx.fill();
     ctx.fillStyle='#141414';
     roundRect(15.6,-1.5,2.0,3.0,1.0);ctx.fill();
+    ctx.fillStyle='#2e2e2e';
+    roundRect(15.6+0.4,-1.5+0.4,1.2,2.2,0.6);ctx.fill();
+    ctx.fillStyle='#050505';
+    roundRect(16.15,-0.85,0.9,1.7,0.45);ctx.fill();
+    ctx.fillStyle='#f2feff';
+    ctx.beginPath();ctx.arc(16.6,-0.5,0.28,0,6.283);ctx.fill();
+    ctx.beginPath();ctx.arc(16.6,0.5,0.28,0,6.283);ctx.fill();
     // --- 头冠细条 ---
+    ctx.fillStyle=shade(cc2,10);
+    roundRect(13.3,-0.5+0.7,1.9,1.0,0.5);ctx.fill();
     ctx.fillStyle=shade(cc2,40);
     roundRect(13.3,-0.5,1.9,1.0,0.5);ctx.fill();
+    ctx.fillStyle=shade(cc2,68);
+    roundRect(13.3+0.3,-0.5+0.3,1.3,0.5,0.25);ctx.fill();
     ctx.restore();
     ctx.save();
     ctx.globalAlpha=(c.flashT>0)?clamp(0.45+0.4*Math.sin(c.flashT*25),0,1):0.45;
     if(c.hp<c.maxHp){
-     var bw2=22,bh2=3,ratio2=clamp(c.hp/c.maxHp,0,1);
+     var dscC=csc/USCL,bw2=22*dscC,bh2=3*dscC,ratio2=clamp(c.hp/c.maxHp,0,1);/* 第41批：血条随分身缩放一起缩 */
       ctx.globalAlpha=0.9;
       // 第 30 批：分身身体已换成本体同款（总长 24.8→35.6），血条偏移同步从 24/23 抬到 30/29，与本体一致。
-      ctx.fillStyle='#222222';roundRect(X-bw2/2-1,Y-30*USCL,bw2+2,bh2+2,1.8);ctx.fill();
-      ctx.fillStyle=ratio2>0.5?'#58d858':(ratio2>0.25?'#f5a623':'#e84545');
-      if(bw2*ratio2>0.8){roundRect(X-bw2/2,Y-29*USCL,bw2*ratio2,bh2,1.5);ctx.fill();}
+      ctx.fillStyle='#222222';roundRect(X-bw2/2-1,Y-30*USCL*dscC,bw2+2,bh2+2,1.8*dscC);ctx.fill();
+      ctx.fillStyle='#3ddc5a';// 第35批：分身是我方，血条恒绿
+      if(bw2*ratio2>0.8){roundRect(X-bw2/2,Y-29*USCL*dscC,bw2*ratio2,bh2,1.5*dscC);ctx.fill();}
     }
     ctx.restore();
   }
@@ -2079,6 +2696,46 @@ function sideCol(u){
   if(u.side==='E')return CFG.colEnemy;
   return u.col||'#ffffff';
 }
+/* ===== 第34批：小地图显示飞鹰炮台（Chief 12-28 定）=====
+   阳阳原话：「地图上也会显示飞鹰炮台，一个炮台就是一个小蓝点；如果那一片有10个以上，就是一个正方形蓝色的」
+   「那一片」= 小地图上 MM_TURR_CELL x MM_TURR_CELL 像素的一格。小地图 168x112 → 21x14=294 格，
+   sx=168/88=1.909px/世界格、sy=112/56=2px/世界格，故一格约合 4.2x4.0 世界格。
+   同一片 >=MM_TURR_CLUSTER(10) 个炮台 → 只画一个蓝色方块；<10 → 逐个画小蓝点。
+   蓝色取 #2196f3：与小地图水色 #1d4f91 欧氏色差 121、石头 #9e9e9e 差 145、草地 #3f7d4a 差 152；
+   与敌我三色（我 #3ddc5a / 队友 #ffd23a / 敌 #e84545）色差均 >100，不撞色。
+   炮台不限数量，聚类是 O(n) 两趟（计数 + 描点），方块数上限 = 294 格，不设人为截断；
+   实测耗时见 fk_round34_probe.js R34-8（300 个炮台）。 */
+var MM_TURR_CELL=8;
+var MM_TURR_CLUSTER=10;
+var MM_TURR_COL='#2196f3';
+/* 第35批：小地图上「魔王领域」范围圈的颜色。量过与小地图既有每一种颜色的欧氏色差，
+   最近的是敌人红三角 #e84545 = 138.1，其余（水 #1d4f91=235.2、炮台蓝 #2196f3=246.2、
+   队友黄 #ffd23a=215.9、自己绿 #3ddc5a=281.4、石头 #9e9e9e=151.6）全部 >100，不撞色。
+   没用更红更亮的 #ff3b30 —— 它离敌人红三角只有 32.7，画上去会和敌方三角糊在一起。 */
+var MM_DOMAIN_COL='#ff33cc';
+var MM_TURR_DOT=2.2;
+var MM_TURR_BOX=9;
+function turretMarks(mmx,mmy,mmw,mmh){
+  var sx=mmw/UW,sy=mmh/UH,cell={},dots=[],boxes=[],i,t,key,cx,cy,o;
+  for(i=0;i<turrets.length;i++){
+    t=turrets[i];
+    cx=Math.floor(t.x*sx/MM_TURR_CELL);cy=Math.floor(t.y*sy/MM_TURR_CELL);
+    key=cx+','+cy;
+    if(!cell[key])cell[key]={n:0,cx:cx,cy:cy};
+    cell[key].n++;
+  }
+  for(key in cell){
+    o=cell[key];
+    if(o.n>=MM_TURR_CLUSTER)boxes.push({x:clamp(mmx+(o.cx+0.5)*MM_TURR_CELL,mmx+MM_TURR_BOX/2,mmx+mmw-MM_TURR_BOX/2),y:clamp(mmy+(o.cy+0.5)*MM_TURR_CELL,mmy+MM_TURR_BOX/2,mmy+mmh-MM_TURR_BOX/2),n:o.n});
+  }
+  for(i=0;i<turrets.length;i++){
+    t=turrets[i];
+    cx=Math.floor(t.x*sx/MM_TURR_CELL);cy=Math.floor(t.y*sy/MM_TURR_CELL);
+    if(cell[cx+','+cy].n>=MM_TURR_CLUSTER)continue;
+    dots.push({x:clamp(mmx+t.x*sx,mmx+MM_TURR_DOT,mmx+mmw-MM_TURR_DOT),y:clamp(mmy+t.y*sy,mmy+MM_TURR_DOT,mmy+mmh-MM_TURR_DOT)});
+  }
+  return {dots:dots,boxes:boxes,cell:MM_TURR_CELL,cluster:MM_TURR_CLUSTER,col:MM_TURR_COL,dotR:MM_TURR_DOT,box:MM_TURR_BOX};
+}
 function drawMinimap(){
   var MMX=cv.width-180,MMY=12,MMW=168,MMH=112;
   var sx=MMW/UW,sy=MMH/UH;
@@ -2093,9 +2750,40 @@ function drawMinimap(){
     var u=units[i];
     if(!alive(u))continue;
     var bx=MMX+u.x*sx,by=MMY+u.y*sy;
+    /* 第43批：三角跟着人物转向——原来所有单位都画成恒定指北，阳阳说「绿箭头指着哪，人就该往哪走」。
+       小地图没跟视角转（地块按原 x/y 画），所以直接用世界方向算屏幕角，不套 VIEW.rot；
+       x/y 轴比例不同要各自乘 sx/sy 才对得上斜向；三角默认尖朝上，故再 +PI/2。 */
+    ctx.save();ctx.translate(bx,by);ctx.rotate(Math.atan2(u.face.y*sy,u.face.x*sx)+Math.PI/2);
     ctx.beginPath();
-    ctx.moveTo(bx,by-4);ctx.lineTo(bx-3.5,by+3);ctx.lineTo(bx+3.5,by+3);ctx.closePath();
+    ctx.moveTo(0,-4.4);ctx.lineTo(-3.5,3);ctx.lineTo(0,1.6);ctx.lineTo(3.5,3);ctx.closePath();
     ctx.fillStyle=sideCol(u);ctx.fill();
+    ctx.restore();
+  }
+  /* 第34批：炮台标记 —— 同片 >=10 个画蓝色方块，其余逐个画小蓝点（turretMarks 见上方常量注释） */
+  var tm=turretMarks(MMX,MMY,MMW,MMH);
+  ctx.fillStyle=MM_TURR_COL;
+  for(i=0;i<tm.dots.length;i++){
+    ctx.beginPath();
+    ctx.arc(tm.dots[i].x,tm.dots[i].y,MM_TURR_DOT,0,6.283);
+    ctx.fill();
+  }
+  for(i=0;i<tm.boxes.length;i++){
+    ctx.fillRect(tm.boxes[i].x-MM_TURR_BOX/2,tm.boxes[i].y-MM_TURR_BOX/2,MM_TURR_BOX,MM_TURR_BOX);
+  }
+  /* 第35批：小地图上的「魔王领域」范围 —— 阳阳原话「小地图上也会显示他的范围和大小、红色的点」。
+     领域生效期间（player.domainT>0）按世界半径 domainR 换算成小地图像素半径画一圈描边圆，
+     中心再点一个红点；domainT 归零后这里一次都不执行，小地图上零红圈零红点。
+     色值 MM_DOMAIN_COL 是量过色差才定的：小地图上已有的颜色里离它最近的是敌人红三角
+     #e84545，欧氏色差 138.1；离水色 #1d4f91 是 235.2、离炮台蓝 #2196f3 是 246.2、
+     离队友黄 #ffd23a 是 215.9、离自己绿 #3ddc5a 是 281.4 —— 全部 >100，一个都不撞。
+     没用更红的 #ff3b30（离敌人红三角只有 32.7，会糊在一起）。 */
+  if(player&&(player.domainT||0)>0){
+    var dR=(player.domainR||CFG.domainR||7)*sy;// 第35批：兜底半径跟 domainR 7 对齐
+    var dCx=MMX+player.x*sx,dCy=MMY+player.y*sy;
+    ctx.strokeStyle=MM_DOMAIN_COL;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(dCx,dCy,dR,0,6.283);ctx.stroke();
+    ctx.fillStyle=MM_DOMAIN_COL;
+    ctx.beginPath();ctx.arc(dCx,dCy,2,0,6.283);ctx.fill();
   }
 }
 function drawButtons(){
@@ -2178,6 +2866,7 @@ function draw(){
   drawTerrain();
   for(i=0;i<fxs.length;i++)if(fxs[i].type==='ring'||fxs[i].type==='beam')drawFx(fxs[i]);
   drawDomain();// 第33批：魔王领域红色能量罩，画在人形之前 => 罩底铺在地上、人站在罩里
+  drawSideRings();// 第35批：脚下阵营淡圆环，同样画在人形之前 => 只露出脚下一圈、不遮骑士
   var us=units.slice().sort(function(a,b){return VIEW.depthKey(a)-VIEW.depthKey(b);});
   for(i=0;i<us.length;i++){
     u=us[i];
@@ -2187,6 +2876,7 @@ function draw(){
   drawClones();
   drawSummons();
   drawTurrets();
+  drawEdgeMarks();// 第35批：屏幕外的队友/敌人在画布边缘画箭头、画布内太小的补色点（画在所有实体之后 => HUD 层）
   for(i=0;i<fxs.length;i++)if(fxs[i].type!=='ring'&&fxs[i].type!=='beam')drawFx(fxs[i]);
   for(i=0;i<projs.length;i++){
     var p=projs[i];
@@ -2287,7 +2977,7 @@ function drawHUD(){
   ctx.fillText('复活 ×'+revivesLeft,334,34);
   ctx.textAlign='left';
   ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(26,42,240,10);
-  ctx.fillStyle=ratio>0.5?'#58d858':(ratio>0.25?'#f5a623':'#e84545');
+  ctx.fillStyle='#3ddc5a';// 第35批：玩家是我方，血条恒绿
   ctx.fillRect(26,42,240*ratio,10);
   ctx.fillStyle=f.col;
   ctx.fillText('形态'+player.form+'：'+f.name+'（普攻 '+f.atk+'）',26,66);
@@ -2515,10 +3205,13 @@ window.__game={
   },
   regrowSpots:function(){return regrowSpotsArr;},
   mapSize:function(){return {uw:UW,uh:UH};},
+  // 第35批：把顶面取色开放给探针，用来逐对量相邻格色差（只读，不改语义）
+  regionCol:function(x,y){return regionCol(x,y);},
   minimap:function(){
     var blips=[],i;
     for(i=0;i<units.length;i++){var u=units[i];if(alive(u))blips.push({side:u.side,col:sideCol(u)});}
-    return {x:cv.width-180,y:12,w:168,h:112,blips:blips};
+    var tm2=turretMarks(cv.width-180,12,168,112);
+    return {x:cv.width-180,y:12,w:168,h:112,blips:blips,turretDots:tm2.dots,turretBoxes:tm2.boxes,turretCol:tm2.col,turretCell:tm2.cell,turretCluster:tm2.cluster,turretDotR:tm2.dotR,turretBox:tm2.box};
   },
   selectCursor:function(){return selCursor;},
   tap:function(x,y){

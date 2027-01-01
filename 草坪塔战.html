@@ -22,6 +22,8 @@
   .seed:active{transform:translateY(2px)}
   .seed .emo{font-size:21px;line-height:1.05;pointer-events:none}
   .seed .cost{font-size:10px;font-weight:800;color:#5d7a2c;pointer-events:none}
+  .seed .ptype{font-size:8px;line-height:1.1;font-weight:800;color:#4a6b23;
+    background:#cfe8ad;border-radius:5px;padding:0 3px;margin-top:1px;pointer-events:none;white-space:nowrap}
   .seed .cd{position:absolute;left:0;bottom:0;width:100%;background:rgba(60,60,60,.45);height:0%}
   .seed.sel{outline:4px solid #ffb703;outline-offset:-4px;background:#fff3c9}
   .seed.poor{filter:grayscale(.6);opacity:.62}
@@ -51,6 +53,7 @@
   .songBtn{border:none;border-radius:13px;padding:10px 14px;font-size:16px;font-weight:800;
     color:#2f6a2a;background:#e9f7d5;box-shadow:0 4px 0 #a8c98a;cursor:pointer;font-family:inherit;text-align:left}
   .songBtn.on{background:#fff3c9;outline:3px solid #ffb703;outline-offset:-3px}
+  .songBtn.locked{opacity:.5;filter:grayscale(.7);cursor:not-allowed}
   .songBtn:active{transform:translateY(2px)}
   @media (max-width:680px){
     #wrap{width:100vw;gap:4px}
@@ -62,6 +65,7 @@
     .seed{flex:0 0 auto;width:44px;height:46px}
     .seed .emo{font-size:17px}
     .seed .cost{font-size:9px}
+    .seed .ptype{font-size:7px;padding:0 2px}
     #hearts{font-size:12px;min-width:0}
     #enemyHp{font-size:11px}
     #tip{font-size:11px;padding:3px 7px}
@@ -150,9 +154,17 @@ var PLANTS = {
   spikeweed:  {emoji:'🌵', cost:100, cd:12, kind:'spike', dmg:26, hp:220, ball:7},
   charm:      {emoji:'🍄', cost:100, cd:20, kind:'charm', hp:200, ball:0, charmDur:14},
   tornado:    {emoji:'🌪️', cost:70, cd:9, kind:'twist', fire:1.5, dmg:20, hp:180, ball:8},
-  clover:     {emoji:'🍀', cost:50, cd:11, kind:'blow', fire:7.5, push:238, hp:130, ball:0}
+  clover:     {emoji:'🍀', cost:50, cd:11, kind:'blow', fire:7.5, push:238, hp:130, ball:0},
+  brickwall:  {emoji:'🧱', cost:75,  cd:12, kind:'wall',  hp:1400, ball:0},
+  potatomine: {emoji:'🥔', cost:25,  cd:14, kind:'mine',  dmg:650, hp:120, ball:0, armT:5, trigR:36},
+  chomper:    {emoji:'🐊', cost:150, cd:10, kind:'chomp', dmg:9999, hp:200, ball:8, chew:16, reach:64},
+  laserbean:  {emoji:'⚡', cost:200, cd:12, kind:'laser', fire:1.9, dmg:32, hp:150, ball:8},
+  firedragon: {emoji:'🐉', cost:250, cd:14, kind:'aura',  fire:1.5, dmg:26, hp:180, ball:8, radius:110},
+  cattail:    {emoji:'🐱', cost:220, cd:10, kind:'homing', fire:1.15, dmg:16, hp:150, ball:8}
 };
-var ORDER = ['sunflower','peashooter','tornado','clover','snowpea','cactus','repeater','melon','chili','cherry','wallnut','nut','spikeweed','charm'];
+var ORDER = ['sunflower','peashooter','potatomine','tornado','clover','snowpea','cactus','repeater','brickwall','melon','chili','cherry','chomper','laserbean','firedragon','cattail','wallnut','nut','spikeweed','charm'];
+/* ===== 植物类型标签（LR1-22：drawOnePlant 画在植物下方；Q版眼睛嘴同在 drawOnePlant） ===== */
+var PLANT_LABEL = {sunflower:'生产型',peashooter:'射手型',snowpea:'射手型',cactus:'射手型',repeater:'射手型',wallnut:'防御型',nut:'防御型',brickwall:'防御型',cherry:'范围型',chili:'范围型',melon:'范围型',firedragon:'范围型',chomper:'近战型',spikeweed:'陷阱型',potatomine:'陷阱型',charm:'控制型',clover:'控制型',tornado:'控制型',laserbean:'穿透攻击型',cattail:'追踪型'};
 
 /* ===== 龙卷风（龙卷风豌豆射手召唤） ===== */
 var TW = {life: 3.4, radius: 46, peaDmg: 11, tossAt: 1.9, tossX: 320, max: 6};
@@ -163,16 +175,16 @@ var CLOVER = {range: 5 * CELLW + CELLW / 2, dur: 1.0, windDur: 0.5};   // 大约
 var LEVELS = [
   {name:'第 1 关', note:'轻松热身：慢慢来，多种向日葵', total:22, hp:150, enemy:10, sun:200, first:3.0,
    types:['normal','normal','normal','cone'], giantAt:99},
-  {name:'第 2 关', note:'跑得快的僵尸来了', total:26, hp:150, enemy:11, sun:175, first:3.0,
-   types:['normal','normal','cone','cone','runner'], giantAt:999},
-  {name:'第 3 关', note:'铁桶僵尸出现了', total:30, hp:150, enemy:12, sun:150, first:3.0,
-   types:['normal','normal','cone','cone','runner','iron'], giantAt:45},
-  {name:'第 4 关', note:'僵尸更多，巨人更早来', total:34, hp:160, enemy:13, sun:150, first:2.8,
-   types:['normal','normal','cone','cone','runner','iron','iron'], giantAt:35},
-  {name:'第 5 关', note:'要稳住阵脚，别让塔挨打', total:38, hp:170, enemy:14, sun:125, first:2.6,
-   types:['normal','cone','cone','runner','runner','iron','iron'], giantAt:30},
-  {name:'第 6 关', note:'最后一关，尽全力！', total:42, hp:180, enemy:15, sun:125, first:2.4,
-   types:['normal','cone','runner','iron','iron','iron'], giantAt:26},
+  {name:'第 2 关', note:'跑得快的和打旗子的僵尸来了', total:28, hp:150, enemy:11, sun:175, first:3.0,
+   types:['normal','normal','cone','cone','runner','flag'], giantAt:999},
+  {name:'第 3 关', note:'铁桶僵尸和旗子手出现了', total:32, hp:150, enemy:12, sun:150, first:3.0,
+   types:['normal','normal','cone','cone','runner','iron','flag'], giantAt:45},
+  {name:'第 4 关', note:'橄榄球僵尸冲阵，巨人更早来', total:38, hp:160, enemy:13, sun:150, first:2.8,
+   types:['normal','normal','cone','cone','runner','iron','iron','football'], giantAt:35},
+  {name:'第 5 关', note:'舞王带着伴舞来了，稳住阵脚', total:42, hp:170, enemy:14, sun:125, first:2.6,
+   types:['normal','cone','cone','runner','runner','iron','iron','football','disco'], giantAt:30},
+  {name:'第 6 关', note:'最后一关，尽全力！', total:48, hp:180, enemy:15, sun:125, first:2.4,
+   types:['normal','cone','runner','iron','iron','iron','flag','football','disco'], giantAt:26},
 ];
 /* ===== 僵尸 ===== */
 var ZOM = {
@@ -180,7 +192,11 @@ var ZOM = {
   cone:  {emoji:'🧟', hp:170, speed:13, dmg:24, hat:'cone',   ball:11, size:46},
   iron:  {emoji:'🧟', hp:300, speed:12, dmg:26, hat:'bucket', ball:12, size:46},
   runner:{emoji:'🧟', hp:70,  speed:26, dmg:18, hat:'band',   ball:13, size:46},
-  giant: {emoji:'😤', hp:1400, speed:8, dmg:95, hat:'giant',  ball:7.5, size:82}
+  giant: {emoji:'😤', hp:1400, speed:8, dmg:95, hat:'giant',  ball:7.5, size:82},
+  flag:   {emoji:'🧟', hp:110, speed:21, dmg:18, hat:'flag',   ball:12, size:46},
+  football:{emoji:'🧟', hp:460, speed:18, dmg:30, hat:'football', ball:10, size:46},
+  disco:  {emoji:'🧟', hp:340, speed:14, dmg:26, hat:'disco',  ball:11, size:46},
+  dancer: {emoji:'🧟', hp:90,  speed:18, dmg:16, hat:'note',   ball:12, size:42, noCount:1}
 };
 
 var curLevel = 0;
@@ -211,6 +227,7 @@ function spawnZombie(force){
   if (state.t > 25) kinds.push('iron','cone');
   if (state.t > 40) kinds.push('giant');
   if (state.t > 60) kinds.push('giant','runner');
+  if (state.t > 75) kinds.push('football');
   var k = force || kinds[Math.floor(Math.random() * kinds.length)];
   var z = ZOM[k];
   var row = Math.floor(Math.random() * ROWS);
@@ -242,8 +259,11 @@ function buildSeedBar(){
   ORDER.forEach(function(k){
     var b = document.createElement('button');
     b.className = 'seed';
+    /* 类型标签也写进底栏按钮：图标下面一行小字。必须追加在孩子末尾（children[2] 是冷却条，
+       syncHud 按索引取它，插到中间会把索引挤歪）。 */
     b.innerHTML = '<span class="emo">' + PLANTS[k].emoji + '</span><span class="cost">' +
-                  PLANTS[k].cost + '</span><span class="cd"></span>';
+                  PLANTS[k].cost + '</span><span class="cd"></span>' +
+                  '<span class="ptype">' + (PLANT_LABEL[k] || '') + '</span>';
     b.addEventListener('click', function(e){
       e.stopPropagation();
       if (mode !== 'playing') return;
@@ -270,11 +290,11 @@ function syncHud(){
 function reset(){
   var L = levelCfg();
   TOTAL_ZOMBIES = L.total;
-  giantMul = 1 + Math.round((L.total - 22) / 4) * 0.09;   // 后面几关巨人稍微结实一点（最多 +18%）
+  giantMul = Math.min(1.6, 1 + Math.round((L.total - 22) / 4) * 0.09);   // 后面几关巨人稍微结实一点（最多 +18%）
   state = {
     sun: L.sun, t: 0, hp: L.hp, maxHp: L.hp, enemyHp: L.enemy, enemyMaxHp: L.enemy,
     kills: 0, giantKills: 0, slots: {}, lawn: {}, zombies: [], bullets: [], balls: [],
-    suns: [], parts: [], booms: [], tornadoes: [], winds: [],
+    suns: [], parts: [], booms: [], tornadoes: [], winds: [], beams: [],
     selected: null, cd: {}, sunTimer: 3, spawnTimer: L.first, waveDone: false, hurt: 0, shake: 0
   };
   spawnedTotal = 0;
@@ -397,11 +417,12 @@ function update(dt){
           var fz = s.zombies[fj];
           if (fz.dead || fz.row !== p.row) continue;
           if (fz.x > p.x && fz.x < p.x + 260){
-            fz.hp -= def.dmg; fz.hitT = 0.15; hitAny = true;
+            fz.hp -= def.dmg; fz.hitT = 0.15; fz.burnT = 1.0; hitAny = true;
           }
         }
         if (hitAny){
           p.timer = def.fire;
+          p.pop = 0.3;
           for (var c = 0; c < 6; c++) s.parts.push({x: p.x + 18, y: p.y, vx: 60 + Math.random()*140,
             vy: (Math.random()-.5)*70, life: 0.5, col: c % 2 ? '#ff6a2b' : '#ffb03a'});
         } else p.timer = 0.25;
@@ -469,10 +490,116 @@ function update(dt){
         } else p.timer = 0.4;
       }
     }
+    // 土豆雷：arming 完成后僵尸靠近就引爆，同归于尽
+    if (def.kind === 'mine'){
+      p.fuse = (p.fuse === undefined ? def.armT : p.fuse) - dt;
+      if (p.fuse <= 0){
+        for (var mi = 0; mi < s.zombies.length; mi++){
+          var mz = s.zombies[mi];
+          if (mz.dead || mz.charmed || mz.row !== p.row) continue;
+          if (Math.abs(mz.x - p.x) < def.trigR){
+            boomAt(p.x, p.y, def.dmg, 'mine');
+            if (p.cellKey) delete s.lawn[p.cellKey]; else if (p.slotKey) delete s.slots[p.slotKey];
+            break;
+          }
+        }
+        continue;
+      }
+    }
+    // 大嘴花：一口吞掉身前最近的僵尸（巨人也能吞），然后嚼很久
+    if (def.kind === 'chomp'){
+      p.timer -= dt;
+      if (p.timer <= 0){
+        var ct2 = null;
+        for (var ci2 = 0; ci2 < s.zombies.length; ci2++){
+          var cz2 = s.zombies[ci2];
+          if (cz2.dead || cz2.charmed) continue;
+          if (!p.onTower && cz2.row !== p.row) continue;
+          if (cz2.x > p.x - 20 && cz2.x < p.x + def.reach){ if (!ct2 || cz2.x < ct2.x) ct2 = cz2; }
+        }
+        if (ct2){
+          ct2.hp -= def.dmg; ct2.hitT = 0.3;
+          p.timer = def.chew;
+          p.pop = 0.6;
+          // 可见吞：僵尸头上开一圈绿色咬环
+          s.booms.push({x: ct2.x, y: ct2.y - 8, t: 0.4, max: 0.4, ring: true,
+            r: 52, col: '#8ed36a', tag: 'chomp'});
+          burst(ct2.x, ct2.y, '#8ed36a', 8);
+          beep(300, .15, .06);
+        }
+      }
+    }
+    // 激光豆：发出真贯穿子弹，沿行右飞，一路上的僵尸挨个掉血
+    if (def.kind === 'laser'){
+      p.timer -= dt;
+      if (p.timer <= 0){
+        var lrow = false;
+        for (var li = 0; li < s.zombies.length; li++){
+          var lz = s.zombies[li];
+          if (lz.dead || lz.charmed) continue;
+          if (!p.onTower && lz.row !== p.row) continue;
+          lrow = true; break;
+        }
+        if (lrow){
+          p.timer = def.fire;
+          // 真贯穿子弹对象：命中不消失，继续飞着打下一个
+          s.bullets.push({x: p.x + 12, y: p.y - 6, vx: 640, vy: 0, dmg: def.dmg,
+            pierce: true, laser: true, anyRow: !!p.onTower, hit: []});
+          burst(p.x + 12, p.y - 6, '#fff59a', 3);
+          p.pop = 0.3;
+          beep(880, .1, .04);
+        } else p.timer = 0.25;
+      }
+    }
+    // 火龙草：身边一大片（圆形范围）的僵尸一起烧
+    if (def.kind === 'aura'){
+      p.timer -= dt;
+      if (p.timer <= 0){
+        var ahit = false;
+        for (var ai = 0; ai < s.zombies.length; ai++){
+          var az = s.zombies[ai];
+          if (az.dead || az.charmed) continue;
+          var adx = az.x - p.x, ady = (az.y - 8) - p.y;
+          if (adx * adx + ady * ady < def.radius * def.radius){
+            az.hp -= def.dmg; az.hitT = 0.15; az.burnT = 1.2; ahit = true;
+          }
+        }
+        if (ahit){
+          p.timer = def.fire;
+          p.pop = 0.3;
+          // 可见范围火：橙色火焰环向外扩散
+          s.booms.push({x: p.x, y: p.y - 6, t: 0.45, max: 0.45, ring: true,
+            r: def.radius, col: '#ff6a2b', tag: 'fire'});
+          for (var ac = 0; ac < 8; ac++) s.parts.push({x: p.x, y: p.y - 6,
+            vx: (Math.random()-.5)*200, vy: (Math.random()-.5)*200, life: 0.4,
+            col: ac % 2 ? '#ff6a2b' : '#ffd23a'});
+        } else p.timer = 0.25;
+      }
+    }
+    // 猫尾草：发射追踪刺针，全场任意一行的僵尸都能打到
+    if (def.kind === 'homing'){
+      p.timer -= dt;
+      if (p.timer <= 0){
+        var ht = null;
+        for (var hi = 0; hi < s.zombies.length; hi++){
+          var hz = s.zombies[hi];
+          if (hz.dead || hz.charmed) continue;
+          if (!ht || hz.x < ht.x) ht = hz;
+        }
+        if (ht){
+          p.timer = def.fire;
+          var hx = p.x + 6, hy = p.y - 10;
+          var hdx = ht.x - hx, hdy = (ht.y - 10) - hy, hd = Math.sqrt(hdx*hdx + hdy*hdy) || 1;
+          s.bullets.push({x: hx, y: hy, vx: hdx/hd*430, vy: hdy/hd*430, dmg: def.dmg,
+            slow: 0, splash: 0, homing: ht, cat: true});
+          p.pop = 0.25;
+        } else p.timer = 0.3;
+      }
+    }
     if (def.kind === 'boom'){
       p.fuse = (p.fuse === undefined ? 0.9 : p.fuse) - dt;
       if (p.fuse <= 0){
-        boomAt(p.x, p.y, def.dmg);
+        boomAt(p.x, p.y, def.dmg, 'cherry');
         if (p.cellKey) delete s.lawn[p.cellKey]; else if (p.slotKey) delete s.slots[p.slotKey];
         continue;
       }
@@ -491,17 +618,31 @@ function update(dt){
   // 子弹
   for (var bi = s.bullets.length - 1; bi >= 0; bi--){
     var b = s.bullets[bi];
+    if (b.homing){
+      if (b.homing.dead || b.homing.hp <= 0) b.homing = null;
+      else {
+        var hdx2 = b.homing.x - b.x, hdy2 = (b.homing.y - 10) - b.y;
+        var hd2 = Math.sqrt(hdx2*hdx2 + hdy2*hdy2) || 1;
+        b.vx = hdx2/hd2*430; b.vy = hdy2/hd2*430;
+      }
+    }
     b.x += b.vx * dt; b.y += b.vy * dt;
     var hit = null;
     for (var zj = 0; zj < s.zombies.length; zj++){
       var z2 = s.zombies[zj];
       if (z2.dead) continue;
+      if (b.pierce){ if (z2.charmed || b.hit.indexOf(z2) >= 0) continue; }
       var rr = ZOM[z2.k].size * 0.55;
-      if (Math.abs(z2.x - b.x) < rr && Math.abs((z2.y - 8) - b.y) < rr){ hit = z2; break; }
+      if (Math.abs(z2.x - b.x) < rr && (b.anyRow || Math.abs((z2.y - 8) - b.y) < rr)){ hit = z2; break; }
     }
     if (hit){
       hit.hp -= b.dmg;
       hit.hitT = 0.15;
+      if (b.pierce){
+        b.hit.push(hit);
+        burst(hit.x, hit.y - 8, '#fff59a', 3);
+        continue;
+      }
       if (b.slow) addSlow(hit, 0.45, b.slow);
       if (b.splash){
         burst(b.x, b.y, '#ff8fa3', 6);
@@ -511,7 +652,7 @@ function update(dt){
         }
       }
       s.bullets.splice(bi, 1);
-      burst(b.x, b.y, b.slow ? '#8fdcff' : (b.melon ? '#7ae06a' : '#9ee06a'), 4);
+      burst(b.x, b.y, b.cat ? '#ff9ae4' : (b.slow ? '#8fdcff' : (b.melon ? '#7ae06a' : '#9ee06a')), 4);
     } else if (b.x > EN_TOWER.x + EN_TOWER.w + 60 || b.x < -40 || b.y > GROUND_Y + 60 || b.y < -40){
       s.bullets.splice(bi, 1);
     }
@@ -568,9 +709,10 @@ function update(dt){
       if (z.slows[sq].t <= 0) z.slows.splice(sq, 1);
     }
     if (z.hitT > 0) z.hitT -= dt;
+    if (z.burnT > 0) z.burnT -= dt;
     if (z.hp <= 0){
       s.zombies.splice(zi2, 1);
-      if (!z.charmed) s.kills++;
+      if (!z.charmed && !z.noCount) s.kills++;
       if (z.k === 'giant'){ s.giantKills++; burst(z.x, z.y, '#c9c3b0', 22); beep(200,.3,.08); s.shake = 0.5; }
       else { beep(360,.14,.05); burst(z.x, z.y, '#8ed36a', 8); }
       checkWaveClear();
@@ -618,6 +760,25 @@ function update(dt){
     if (z.ballT <= 0){
       z.ballT = ZOM[z.k].ball;
       throwBall(z.x - 16, z.y - 20, -40, TOWER_FLOORS[Math.floor(Math.random()*4)], 'enemy');
+    }
+    // 舞王僵尸：每 7 秒召 2 个伴舞（伴舞不计入过关数字）
+    if (z.k === 'disco' && s.zombies.length < 46){
+      z.minT = (z.minT === undefined ? 4 : z.minT) - dt;
+      if (z.minT <= 0){
+        z.minT = 7;
+        for (var dn = 0; dn < 2; dn++){
+          var dfr = ZOM.dancer;
+          var dxp = Math.min(EN_TOWER.x + EN_TOWER.w - 24, z.x + 26 + dn * 22);
+          s.zombies.push({
+            x: dxp, y: cellY(z.row), row: z.row, k: 'dancer',
+            hp: dfr.hp, maxHp: dfr.hp, xoff: 0, speed: dfr.speed, dmg: dfr.dmg,
+            slows: [], bob: Math.random() * 6, ballT: 3 + Math.random() * 4,
+            eating: null, dead: false, noCount: true
+          });
+          burst(dxp, cellY(z.row), '#b39ddb', 5);
+        }
+        beep(700, .12, .05);
+      }
     }
     // 啃魅惑菇：被魅惑的僵尸要把它吃掉，它才会生效
     var charmKey = null;
@@ -677,6 +838,11 @@ function update(dt){
     s.winds[wv].t -= dt;
     if (s.winds[wv].t <= 0) s.winds.splice(wv, 1);
   }
+  // 激光光束（只是画面）
+  for (var bm = s.beams.length - 1; bm >= 0; bm--){
+    s.beams[bm].t -= dt;
+    if (s.beams[bm].t <= 0) s.beams.splice(bm, 1);
+  }
 
   // 铁球飞行
   for (var bi2 = s.balls.length - 1; bi2 >= 0; bi2--){
@@ -725,8 +891,8 @@ function update(dt){
   syncHud();
 }
 
-function boomAt(x, y, dmg){
-  state.booms.push({x: x, y: y, t: 0.5});
+function boomAt(x, y, dmg, tag){
+  state.booms.push({x: x, y: y, t: 0.5, tag: tag || 'boom'});
   state.shake = 0.5;
   beep(90, .35, .1);
   for (var i = 0; i < state.zombies.length; i++){
@@ -759,7 +925,7 @@ function checkWaveClear(){
   var s = state;
   if (s.waveDone) return;
   var left = 0;
-  for (var i = 0; i < s.zombies.length; i++) if (!s.zombies[i].charmed) left++;
+  for (var i = 0; i < s.zombies.length; i++) if (!s.zombies[i].charmed && !s.zombies[i].noCount) left++;
   if (s.kills + left >= TOTAL_ZOMBIES || s.kills >= TOTAL_ZOMBIES){
     s.waveDone = true;
     beep(1000, .4, .08);
@@ -780,7 +946,7 @@ function charmZombie(z, plant){
 function charmedZombieDone(z){
   if (z.charmed && !z.dead){
     z.dead = true;
-    state.kills++;
+    if (!z.noCount) state.kills++;
   }
   burst(z.x, z.y, '#ff8fd6', 10);
   checkWaveClear();
@@ -895,9 +1061,51 @@ function drawOnePlant(p, x, y){
   var s = state, def = PLANTS[p.type];
   if (!def) return;
   var bob = Math.sin(s.t * 3 + x * 0.05) * 2;
+  // 土豆雷武装完成：身边红灯闪烁，表示随时会炸
+  if (def.kind === 'mine' && p.fuse !== undefined && p.fuse <= 0){
+    ctx.save();
+    ctx.globalAlpha = 0.45 + 0.4 * Math.sin(s.t * 9);
+    ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y + bob, 24, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ff3b30';
+    ctx.beginPath(); ctx.arc(x + 15, y + bob - 15, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   ctx.font = (38 * (1 + (p.pop || 0) * 0.35)) + 'px ' + EMOJI;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(def.emoji, x, y + bob);
+  // ===== Q版脸：眼珠+腮红+笑嘴画在 emoji 主体上，全植物统一风格（LR1-23 按绘制调用计数） =====
+  var fs = 1 + (p.pop || 0) * 0.35;
+  var fy = y + bob;
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x - 7 * fs, fy - 4 * fs, 4.5 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 7 * fs, fy - 4 * fs, 4.5 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#26221f';
+  ctx.beginPath(); ctx.arc(x - 6.4 * fs, fy - 3.6 * fs, 2.2 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 7.6 * fs, fy - 3.6 * fs, 2.2 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x - 7.4 * fs, fy - 4.8 * fs, 0.9 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 6.6 * fs, fy - 4.8 * fs, 0.9 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,140,.5)';
+  ctx.beginPath(); ctx.arc(x - 11 * fs, fy + 2 * fs, 2.6 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 11 * fs, fy + 2 * fs, 2.6 * fs, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#26221f'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(x, fy + 3.5 * fs, 4.5 * fs, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+  ctx.restore();
+  // ===== 类型标签：植物下方圆角深底小字，跟着植物走、必须看得清（LR1-22） =====
+  var lab = PLANT_LABEL[p.type];
+  if (lab){
+    ctx.save();
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var lw = lab.length * 11;
+    ctx.fillStyle = 'rgba(20,30,20,.55)';
+    roundRect(x - lw / 2 - 5, y + 26, lw + 10, 15, 7); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(lab, x, y + 33.5);
+    ctx.restore();
+  }
   if (p.hp < def.hp * 0.99){
     var hr = Math.max(0, p.hp / def.hp);
     ctx.fillStyle = 'rgba(0,0,0,.25)';
@@ -974,6 +1182,21 @@ function drawWinds(){
     ctx.restore();
   }
 }
+/* 激光豆的贯穿激光：一条横贯全行的黄白光束，迅速淡出 */
+function drawBeams(){
+  var s = state;
+  for (var i = 0; i < s.beams.length; i++){
+    var bm = s.beams[i];
+    var k = Math.max(0, Math.min(1, bm.t / 0.22));
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.65 * k;
+    ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 3 + 6 * k;
+    ctx.beginPath(); ctx.moveTo(bm.x0, bm.y); ctx.lineTo(EN_TOWER.x + EN_TOWER.w + 40, bm.y); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1 + 2.5 * k;
+    ctx.beginPath(); ctx.moveTo(bm.x0, bm.y); ctx.lineTo(EN_TOWER.x + EN_TOWER.w + 40, bm.y); ctx.stroke();
+    ctx.restore();
+  }
+}
 function drawZombies(){
   var s = state;
   for (var i = 0; i < s.zombies.length; i++){
@@ -1012,6 +1235,31 @@ function drawZombies(){
       ctx.fillStyle = '#c9a227';
       ctx.font = '20px ' + EMOJI;
       ctx.fillText('👑', z.x, y - 66);
+    } else if (def.hat === 'flag'){
+      ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(z.x + 16, y - 16); ctx.lineTo(z.x + 16, y - 58); ctx.stroke();
+      ctx.fillStyle = '#e53935';
+      ctx.beginPath(); ctx.moveTo(z.x + 16, y - 58); ctx.lineTo(z.x + 42, y - 49); ctx.lineTo(z.x + 16, y - 40); ctx.closePath(); ctx.fill();
+    } else if (def.hat === 'football'){
+      ctx.fillStyle = '#c62828';
+      ctx.beginPath(); ctx.arc(z.x, y - 24, 18, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#eceff1';
+      ctx.fillRect(z.x - 18, y - 27, 36, 5);
+      ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(z.x - 9, y - 20); ctx.lineTo(z.x - 9, y - 8); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(z.x + 9, y - 20); ctx.lineTo(z.x + 9, y - 8); ctx.stroke();
+    } else if (def.hat === 'disco'){
+      ctx.fillStyle = '#7e57c2';
+      roundRect(z.x - 16, y - 30, 32, 9, 4); ctx.fill();
+      ctx.fillStyle = '#ce93d8';
+      ctx.beginPath(); ctx.arc(z.x, y - 44, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.beginPath(); ctx.arc(z.x - 3, y - 47, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '14px ' + EMOJI;
+      ctx.fillText('🎵', z.x + 20 + Math.sin(z.bob * 2) * 4, y - 42);
+    } else if (def.hat === 'note'){
+      ctx.font = '14px ' + EMOJI;
+      ctx.fillText('🎵', z.x + 16, y - 34 + Math.sin(z.bob * 3) * 3);
     }
     if (z.slows.length > 0){
       ctx.save(); ctx.globalAlpha = 0.28; ctx.fillStyle = '#7fd8ff';
@@ -1023,13 +1271,37 @@ function drawZombies(){
     roundRect(z.x - bw/2, y - size * 0.72 - 14, bw, 7, 3.5); ctx.fill();
     ctx.fillStyle = z.charmed ? '#ff4fa3' : (z.k === 'giant' ? '#8e24aa' : '#e53935');
     roundRect(z.x - bw/2, y - size * 0.72 - 14, bw * wr, 7, 3.5); ctx.fill();
+    if (z.burnT > 0){                        // 被火龙草/辣椒烧到：头上火焰持续肉眼可见（burnT 1.2/1.0s，≥0.25s 门槛）
+      var bfl = Math.sin(s.t * 22 + z.x * 0.7) * 2.5;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, z.burnT * 4) * 0.9;
+      ctx.fillStyle = '#ff6a2b';
+      ctx.beginPath(); ctx.arc(z.x, y - size * 0.62 + bfl, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(z.x - 9, y - size * 0.34 - bfl, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(z.x + 9, y - size * 0.4 + bfl * 0.7, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd23a';
+      ctx.beginPath(); ctx.arc(z.x, y - size * 0.62 + bfl, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
   }
 }
 function drawBullets(){
   for (var i = 0; i < state.bullets.length; i++){
     var b = state.bullets[i];
+    if (b.laser){
+      // 激光豆贯穿弹：黄色能量弹带光尾
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,210,58,.5)'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(b.x - 26, b.y); ctx.lineTo(b.x - 4, b.y); ctx.stroke();
+      ctx.fillStyle = '#ffd23a';
+      ctx.beginPath(); ctx.arc(b.x, b.y, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fffde8';
+      ctx.beginPath(); ctx.arc(b.x, b.y, 3.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      continue;
+    }
     ctx.beginPath();
-    ctx.fillStyle = b.slow ? '#8fdcff' : (b.melon ? '#3f9b2e' : '#7ee04a');
+    ctx.fillStyle = b.cat ? '#ff7ad9' : (b.slow ? '#8fdcff' : (b.melon ? '#3f9b2e' : '#7ee04a'));
     ctx.arc(b.x, b.y, b.melon ? 9 : 6, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.fillStyle = 'rgba(255,255,255,.8)';
     ctx.arc(b.x - 2, b.y - 2.5, 2, 0, Math.PI * 2); ctx.fill();
@@ -1044,7 +1316,20 @@ function drawBullets(){
 }
 function drawBooms(){
   for (var i = 0; i < state.booms.length; i++){
-    var b = state.booms[i], k = 1 - b.t / 0.5;
+    var b = state.booms[i];
+    if (b.ring){
+      // 火龙草火焰环 / 大嘴花咬环：扩散空心环，渐隐
+      var rk = 1 - b.t / b.max;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - rk) * 0.9;
+      ctx.strokeStyle = b.col; ctx.lineWidth = 5 - 3 * rk;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (0.25 + 0.75 * rk), 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (0.15 + 0.55 * rk), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+    var k = 1 - b.t / 0.5;
     ctx.save(); ctx.globalAlpha = Math.max(0, 1 - k);
     ctx.fillStyle = '#ff7a2e';
     ctx.beginPath(); ctx.arc(b.x, b.y, 30 + 80 * k, 0, Math.PI * 2); ctx.fill();
@@ -1097,6 +1382,7 @@ function draw(){
     drawTornadoes(false);
     drawBullets();
     drawWinds();
+    drawBeams();
     drawBooms();
     drawSuns();
     drawParts();
@@ -1208,12 +1494,14 @@ function openSongs(){
   box.innerHTML = '';
   var done = curLevel;
   LEVELS.forEach(function(L, i){
+    var locked = i > done;   /* 还没打到的关锁住：打过上一关才能选；通关会自动推进 curLevel 并存档（lawnLv） */
     var b = document.createElement('button');
-    b.className = 'songBtn' + (i === curLevel ? ' on' : '');
+    b.className = 'songBtn' + (i === curLevel ? ' on' : '') + (locked ? ' locked' : '');
     b.textContent = (i < done ? '✅ ' : (i === curLevel ? '▶ ' : '🔒 ')) + L.name +
                     ' · 僵尸 ' + L.total;
     b.addEventListener('click', function(e){
       e.stopPropagation();
+      if (locked){ beep(170,.12,.05); return; }   /* 锁着的关点了不进，只响一声拒绝音 */
       curLevel = i; saveLv(); songOpen = false;
       document.getElementById('songOv').classList.add('hide');
       reset(); syncSong(); beep(760,.1,.05);
